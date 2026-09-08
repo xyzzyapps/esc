@@ -1,0 +1,48 @@
+--- main.php
+<?php
+
+$counter = 0;
+
+function sumTo(int $n): int {
+    $total = 0;
+    while ($total < $n) {
+        $total += 1;
+    }
+    return $total;
+}
+$who = readline("your name? ");
+echo "hello, " . $who, PHP_EOL;
+for ($i = 1; $i <= 10; $i++) {
+    if ($i % 2 === 0) {
+        continue;
+    }
+    $counter += $i;
+}
+echo $counter, PHP_EOL;
+$xs = [1, 2, 3];
+foreach ($xs as $x) {
+    $xf = (float)($x);
+    $xf *= 2;
+    echo $xf, PHP_EOL;
+}
+$s = "abc";
+if (str_contains($s, "b")) {
+    echo "has b", PHP_EOL;
+} else if (str_starts_with($s, "z")) {
+    echo "starts z", PHP_EOL;
+} else {
+    echo "nothing", PHP_EOL;
+}
+$p = 2 ** 10;
+$q = 7 / 2;
+$r = 7 % 2;
+echo $p, PHP_EOL;
+echo $q, PHP_EOL;
+echo $r, PHP_EOL;
+for ($escI = 0; $escI < 3; $escI++) {
+    $counter += 1;
+}
+echo $counter, PHP_EOL;
+while (!($counter > 100)) {
+    break;
+}

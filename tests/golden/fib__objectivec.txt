@@ -1,0 +1,20 @@
+--- main.m
+#import <Foundation/Foundation.h>
+
+long long fib(long long n);
+
+long long fib(long long n) {
+    if (n < 2) {
+        return n;
+    }
+    return fib(n - 1) + fib(n - 2);
+}
+
+int main(void) {
+    @autoreleasepool {
+        for (long long i = 0; i <= 10; i++) {
+            NSLog(@"%lld", fib(i));
+        }
+        return 0;
+    }
+}

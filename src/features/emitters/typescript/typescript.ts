@@ -47,6 +47,9 @@ export class TypeScriptEmitter extends CBraceEmitter {
       zero: (t) => this.zeroOf(t),
       typeOf: (t) => this.tsType(t),
       null_: "null",
+      tripCountDeclare: (n, init) => `let ${n}: number = ${init};`,
+      countedLoopHead: (i, from, trip, step) =>
+        `for (let ${i} = ${from}; ${trip}-- > 0; ${i} += ${step})`,
     };
   }
 

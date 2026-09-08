@@ -1,0 +1,65 @@
+--- main.go
+// esc shim: ask via stdin (MATRIX-CORE §6).
+func escAsk(prompt string) string {
+	fmt.Println(prompt)
+	reader := bufio.NewReader(os.Stdin)
+	line, _ := reader.ReadString('\n')
+	return strings.TrimRight(line, "\r\n")
+}
+package main
+
+import (
+	"bufio"
+	"os"
+	"strings"
+	"fmt"
+	"math"
+)
+var counter int64 = 0
+
+func sumTo(n int64) int64 {
+	var total int64 = 0
+	while (total < n) {
+		total += 1;
+	}
+	return total;
+}
+
+func main() {
+	who = escAsk("your name? ");
+	fmt.Println("hello, " & who)
+	for i := 1; i <= 10; i++ {
+		if (i % 2 == 0) {
+			continue;
+		}
+		counter += i;
+	}
+	fmt.Println(counter)
+	var xs []int64 = []any{1, 2, 3}
+	for _, x := range xs {
+		xf = float64(x);
+		xf *= 2;
+		fmt.Println(xf)
+	}
+	var s string = "abc"
+	if (strings.Contains(s, "b")) {
+		fmt.Println("has b")
+	} else if (strings.HasPrefix(s, "z")) {
+		fmt.Println("starts z")
+	} else {
+		fmt.Println("nothing")
+	}
+	p = math.Pow(2, 10);
+	q = 7 / 2;
+	r = 7 % 2;
+	fmt.Println(p)
+	fmt.Println(q)
+	fmt.Println(r)
+	for escI := int64(0); escI < 3; escI++ {
+		counter += 1;
+	}
+	fmt.Println(counter)
+	while (!(counter > 100)) {
+		break;
+	}
+}

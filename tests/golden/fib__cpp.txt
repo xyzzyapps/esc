@@ -1,0 +1,23 @@
+--- main.cpp
+#include <any>
+#include <cmath>
+#include <cstdint>
+#include <iostream>
+#include <string>
+#include <vector>
+
+std::int64_t fib(std::int64_t n);
+
+std::int64_t fib(std::int64_t n) {
+    if (n < 2) {
+        return n;
+    }
+    return fib(n - 1) + fib(n - 2);
+}
+
+int main() {
+    for (std::int64_t i = 0; i <= 10; i++) {
+        std::cout << fib(i) << std::endl;
+    }
+    return 0;
+}

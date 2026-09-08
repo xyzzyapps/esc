@@ -1,0 +1,19 @@
+--- main.wl
+fib[n_] := Module[{},
+  (
+    If[
+      n < 2,
+      (
+        Return[n];
+      ),
+      Null
+    ]
+    Return[fib(n - 1) + fib(n - 2)];
+  )
+]
+
+Do[
+  (
+    Print[fib(i)];
+  )
+, {i, 0, 10}]

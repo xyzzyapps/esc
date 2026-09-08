@@ -1,0 +1,18 @@
+--- main.js
+let matrix = [3, 1, 4, 1, 5];
+let best = 0;
+for (const x of matrix) {
+  if (x > best) {
+    best = x;
+  }
+}
+console.log(best);
+let i = 0;
+while (!(i >= 5)) {
+  v = matrix[i];
+  if (v == 4) {
+    console.log("found at");
+    console.log(i);
+  }
+  i += 1;
+}

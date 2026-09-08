@@ -1,0 +1,20 @@
+--- main.php
+<?php
+
+$matrix = [3, 1, 4, 1, 5];
+$best = 0;
+foreach ($matrix as $x) {
+    if ($x > $best) {
+        $best = $x;
+    }
+}
+echo $best, PHP_EOL;
+$i = 0;
+while (!($i >= 5)) {
+    $v = $matrix[$i];
+    if ($v === 4) {
+        echo "found at", PHP_EOL;
+        echo $i, PHP_EOL;
+    }
+    $i += 1;
+}

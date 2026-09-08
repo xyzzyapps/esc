@@ -7,6 +7,7 @@
 import type { BinaryOp, EscType, Expr, Program, Stmt } from "../../ir/nodes.js";
 import { type CBraceConfig, CBraceEmitter } from "../base/cbrace.js";
 import { CodeWriter } from "../base/writer.js";
+import { inferValueType } from "../c/infer.js";
 import type { EmitOptions, EmittedFile } from "../emitter.js";
 
 export class ObjectiveCEmitter extends CBraceEmitter {
@@ -149,6 +150,13 @@ export class ObjectiveCEmitter extends CBraceEmitter {
 
   protected override emitStmt(s: Stmt, w: CodeWriter): void {
     if (s.kind === "LocalDecl" && s.type) this.typeEnv.set(s.name, s.type);
+    if (s.kind === "RepeatRange") this.typeEnv.set(s.varName, { kind: "scalar", name: "integer" });
+    if ((s.kind === "Put" || s.kind === "Assign") && s.target.kind === "Ident") {
+      const inferred = inferValueType(s.value);
+      if (inferred && !this.typeEnv.has(s.target.name)) {
+        this.typeEnv.set(s.target.name, { kind: "scalar", name: inferred });
+      }
+    }
     if (s.kind === "Answer") {
       w.line(this.printAnswer(s.value));
       return;

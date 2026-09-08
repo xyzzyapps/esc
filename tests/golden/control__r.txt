@@ -1,0 +1,18 @@
+--- main.R
+matrix <- c(3, 1, 4, 1, 5)
+best <- 0
+for (x in matrix) {
+  if (x > best) {
+    best <- x
+  }
+}
+print(best)
+i <- 0
+while (!(i >= 5)) {
+  v <- matrix[(i) + 1]
+  if (v == 4) {
+    print("found at")
+    print(i)
+  }
+  i <- i + 1
+}

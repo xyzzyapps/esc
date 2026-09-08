@@ -1,0 +1,28 @@
+--- main.cpp
+#include <any>
+#include <cmath>
+#include <cstdint>
+#include <iostream>
+#include <string>
+#include <vector>
+
+int main() {
+    std::vector<std::int64_t> matrix = std::vector<std::any>{3, 1, 4, 1, 5};
+    std::int64_t best = 0;
+    for (const auto& x : matrix) {
+        if (x > best) {
+            best = x;
+        }
+    }
+    std::cout << best << std::endl;
+    std::int64_t i = 0;
+    while (!(i >= 5)) {
+        v = matrix[i];
+        if (v == 4) {
+            std::cout << "found at" << std::endl;
+            std::cout << i << std::endl;
+        }
+        i += 1;
+    }
+    return 0;
+}

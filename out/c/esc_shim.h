@@ -58,4 +58,20 @@ static char* esc_real_to_str(double v) {
     return s;
 }
 
+/* ---- typed dynamic lists (MATRIX-TYPES §3) ---- */
+
+#include <stdarg.h>
+
+#define ESC_LIST_BODY(T, Name)     typedef struct { T* items; size_t len; size_t cap; } Name;     static Name* Name##_new(void) {         Name* l = (Name*)calloc(1, sizeof(Name));         return l;     }     static void Name##_push(Name* l, T v) {         if (l->len == l->cap) {             l->cap = l->cap ? l->cap * 2 : 8;             l->items = (T*)realloc(l->items, l->cap * sizeof(T));         }         l->items[l->len++] = v;     }     static void Name##_insert(Name* l, size_t idx, T v) {         Name##_push(l, v);         memmove(l->items + idx + 1, l->items + idx, (l->len - idx - 1) * sizeof(T));         l->items[idx] = v;     }
+
+ESC_LIST_BODY(long long, EscIntList)
+ESC_LIST_BODY(double, EscRealList)
+ESC_LIST_BODY(const char*, EscStrList)
+
+#define ESC_LIST_LIT(Name, T, fmtcast)     static Name* Name##_lit(size_t n, ...) {         va_list ap;         va_start(ap, n);         Name* l = Name##_new();         for (size_t i = 0; i < n; i++) Name##_push(l, fmtcast va_arg(ap, T));         va_end(ap);         return l;     }
+
+ESC_LIST_LIT(EscIntList, long long, )
+ESC_LIST_LIT(EscRealList, double, )
+ESC_LIST_LIT(EscStrList, const char*, )
+
 #endif /* ESC_SHIM_H */

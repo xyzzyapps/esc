@@ -1,0 +1,15 @@
+--- fib.m
+function escResult = fib(n)
+    escResult = missing;
+    if n < 2
+        escResult = n;
+        return;
+    end
+    escResult = fib(n - 1) + fib(n - 2);
+    return;
+end
+
+--- main.m
+for i = 0:10
+    disp(fib(i));
+end

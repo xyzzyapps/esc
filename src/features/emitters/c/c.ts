@@ -9,8 +9,10 @@
 import type { BinaryOp, EscType, Expr, Program, Stmt } from "../../ir/nodes.js";
 import { typeName } from "../../ir/nodes.js";
 import { type CBraceConfig, CBraceEmitter } from "../base/cbrace.js";
+import { PRIMARY } from "../base/expr.js";
 import { CodeWriter } from "../base/writer.js";
 import type { EmitOptions, EmittedFile } from "../emitter.js";
+import { inferValueType } from "./infer.js";
 import { ESC_SHIM_H } from "./shim.js";
 
 export class CEmitter extends CBraceEmitter {
@@ -88,11 +90,7 @@ export class CEmitter extends CBraceEmitter {
         }
         break;
       case "list":
-        this.fail("list types require the esc list shim; not yet wired for C", {
-          line: 0,
-          column: 0,
-        });
-        break;
+        return `${this.cListType(t).replace(/\*$/, "")}_new()`;
       case "dictionary":
         this.fail("dictionary types require the esc dict shim; not yet wired for C", {
           line: 0,
@@ -104,6 +102,14 @@ export class CEmitter extends CBraceEmitter {
       case "record":
         this.fail("records not yet wired for C", { line: 0, column: 0 });
     }
+  }
+
+  private cScalarOf(t: EscType): "integer" | "real" | "string" | null {
+    if (t.kind === "list" && t.of.kind === "scalar") {
+      if (t.of.name === "integer" || t.of.name === "real" || t.of.name === "string")
+        return t.of.name;
+    }
+    return null;
   }
 
   private cType(t: EscType): string {
@@ -123,9 +129,12 @@ export class CEmitter extends CBraceEmitter {
         }
         break;
       case "list":
+        return this.cListType(t);
       case "dictionary":
-        this.fail(`container types not yet wired for C (${typeName(t)})`, { line: 0, column: 0 });
-        break;
+        return this.fail("dictionary types require the esc dict shim; not yet wired for C", {
+          line: 0,
+          column: 0,
+        });
       case "optional":
         return `${this.cType(t.of)}*`;
       case "record":
@@ -137,11 +146,77 @@ export class CEmitter extends CBraceEmitter {
 
   protected override emitStmt(s: Stmt, w: CodeWriter): void {
     if (s.kind === "LocalDecl" && s.type) this.typeEnv.set(s.name, s.type);
+    if (s.kind === "RepeatRange") this.typeEnv.set(s.varName, { kind: "scalar", name: "integer" });
+    if (s.kind === "RepeatIn") {
+      this.emitListForEach(s, w);
+      return;
+    }
+    if (s.kind === "Put" && s.target.kind === "Ident") {
+      const lt = this.typeEnv.get(s.target.name);
+      if (s.mode !== "into" && lt?.kind === "list") {
+        const prefix = this.listPrefix(lt);
+        const v = this.emitExpr(s.value, 0);
+        if (s.mode === "after") w.line(`${prefix}_push(${s.target.name}, ${v});`);
+        else w.line(`${prefix}_insert(${s.target.name}, 0, ${v});`);
+        return;
+      }
+      if (s.mode === "into" && !lt) {
+        // first put to an undeclared variable = declaration (C needs types);
+        // register BEFORE rendering the value so nested reads resolve
+        const inferred = inferValueType(s.value, this.handlerReturns);
+        if (!inferred) {
+          this.fail(
+            `cannot infer the type of '${s.target.name}' in C; declare it with 'local ${s.target.name} as ...' or coerce the value`,
+            s.pos,
+          );
+        }
+        const T = this.config.typeOf({ kind: "scalar", name: inferred });
+        this.typeEnv.set(s.target.name, { kind: "scalar", name: inferred });
+        w.line(`${T} ${s.target.name} = ${this.emitExpr(s.value, 0)};`);
+        return;
+      }
+    }
+    if ((s.kind === "Put" || s.kind === "Assign") && s.target.kind === "Ident") {
+      // type inference for printf formatting (variable already declared)
+      const inferred = inferValueType(s.value, this.handlerReturns);
+      if (inferred && !this.typeEnv.has(s.target.name)) {
+        this.typeEnv.set(s.target.name, { kind: "scalar", name: inferred });
+      }
+    }
     if (s.kind === "Answer") {
       w.line(this.printAnswer(s.value));
       return;
     }
     super.emitStmt(s, w);
+  }
+
+  private listPrefix(t: EscType): string {
+    const ct = this.cListType(t);
+    return ct.replace(/\*$/, "");
+  }
+
+  /** for-each over a typed shim list (MATRIX-LOOPS §3 n.3). */
+  private emitListForEach(s: Stmt & { kind: "RepeatIn" }, w: CodeWriter): void {
+    if (s.list.kind !== "Ident") {
+      this.fail("list iteration requires a simple list variable in C", s.pos);
+      return;
+    }
+    const lt = this.typeEnv.get(s.list.name);
+    if (!lt || lt.kind !== "list") {
+      this.fail(`'${s.list.name}' is not a known list variable in C`, s.pos);
+      return;
+    }
+    const elem = this.cScalarOf(lt);
+    if (!elem) {
+      this.fail(`list element type ${typeName(lt.of)} not supported for C iteration`, s.pos);
+      return;
+    }
+    const T = elem === "integer" ? "long long" : elem === "real" ? "double" : "const char*";
+    this.typeEnv.set(s.varName, { kind: "scalar", name: elem });
+    w.open(`for (size_t escJ = 0; escJ < (${s.list.name})->len; escJ++) {`);
+    w.line(`${T} ${s.varName} = (${s.list.name})->items[escJ];`);
+    this.emitBody(s.body, w);
+    w.close("}");
   }
 
   protected override emitFunction(h: Program["handlers"][number], w: CodeWriter): void {
@@ -236,11 +311,85 @@ export class CEmitter extends CBraceEmitter {
     return super.emitCoerce(e);
   }
 
-  protected override listLiteral(_items: Expr[]): string {
-    return this.fail("list literals require the esc list shim; not yet wired for C", {
+  /** Typed list shims: integer/real/string lists (MATRIX-TYPES §3). */
+  private cListType(t: EscType): string {
+    if (t.kind !== "list")
+      return this.fail(`expected list type, got ${typeName(t)}`, { line: 0, column: 0 });
+    if (t.of.kind === "scalar") {
+      switch (t.of.name) {
+        case "integer":
+          return "EscIntList*";
+        case "real":
+          return "EscRealList*";
+        case "string":
+          return "EscStrList*";
+        default:
+          break;
+      }
+    }
+    return this.fail(`list of ${typeName(t.of)} not supported for C (scalar elements only in v1)`, {
       line: 0,
       column: 0,
     });
+  }
+
+  /** Infer the element kind of a list literal from its items. */
+  private literalElemKind(items: Expr[]): "integer" | "real" | "string" | null {
+    if (items.length === 0) return null;
+    const kinds = items.map((i) => {
+      if (
+        i.kind === "IntLit" ||
+        (i.kind === "Unary" && i.op === "neg" && i.operand.kind === "IntLit")
+      )
+        return "integer";
+      if (
+        i.kind === "RealLit" ||
+        (i.kind === "Unary" && i.op === "neg" && i.operand.kind === "RealLit")
+      )
+        return "real";
+      if (i.kind === "StrLit") return "string";
+      if (i.kind === "Ident") {
+        const t = this.typeEnv.get(i.name);
+        if (t?.kind === "scalar") return t.name;
+      }
+      return null;
+    });
+    const first = kinds[0];
+    if (first && kinds.every((k) => k === first)) return first as "integer" | "real" | "string";
+    return null;
+  }
+
+  protected override indexRead(e: Expr & { kind: "Index" }): string {
+    if (e.base.kind === "Ident") {
+      const lt = this.typeEnv.get(e.base.name);
+      if (lt?.kind === "list") {
+        return `(${e.base.name})->items[${this.emitExpr(e.index)}]`;
+      }
+    }
+    return this.indexForm(this.emitExpr(e.base, PRIMARY), this.emitExpr(e.index));
+  }
+
+  protected override listLiteral(items: Expr[]): string {
+    const kind = this.literalElemKind(items);
+    if (!kind) {
+      return this.fail(
+        "cannot infer list element type for C; annotate the variable (list of integer / real / string)",
+        { line: 0, column: 0 },
+      );
+    }
+    const rendered = items.map((i) => {
+      const text = this.emitExpr(i, 0);
+      if (kind === "integer") return `(long long)(${text})`;
+      if (kind === "real") return `(double)(${text})`;
+      return text;
+    });
+    const lit =
+      kind === "integer"
+        ? "EscIntList_lit"
+        : kind === "real"
+          ? "EscRealList_lit"
+          : "EscStrList_lit";
+    return `${lit}(${items.length}, ${rendered.join(", ")})`;
   }
 
   emit(program: Program, options?: EmitOptions): EmittedFile[] {
@@ -255,7 +404,7 @@ export class CEmitter extends CBraceEmitter {
 
     w.line("#include <stdio.h>");
     w.line("#include <stdlib.h>");
-    if (this.needsMath) w.line("#include <math.h>");
+    w.line("#include <math.h>");
     w.line('#include "esc_shim.h"');
     w.blank();
 

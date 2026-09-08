@@ -1,0 +1,59 @@
+--- main.lua
+-- esc shim: ask via stdin (MATRIX-CORE §6).
+function esc_ask(prompt)
+  io.write(prompt)
+  return io.read() or ""
+end
+counter = 0
+
+function sumTo(n)
+  local total = 0
+  while total < n do
+    total = total + 1
+    ::continue::
+  end
+  return total
+end
+
+who = esc_ask("your name? ")
+print("hello, " .. who)
+for i = 1, 10 do
+  if math.fmod(i, 2) == 0 then
+    goto continue
+  end
+  counter = counter + i
+  ::continue::
+end
+print(counter)
+local xs = {1, 2, 3}
+for _, x in ipairs(xs) do
+  xf = x + 0.0
+  xf = xf * 2
+  print(xf)
+  ::continue::
+end
+local s = "abc"
+if s contains "b" then
+  print("has b")
+  elseif s starts with "z" then
+
+    print("starts z")
+  else
+
+    print("nothing")
+end
+p = 2 ^ 10
+q = 7 // 2
+r = math.fmod(7, 2)
+print(p)
+print(q)
+print(r)
+for escI = 1, 3 do
+  counter = counter + 1
+  ::continue::
+end
+print(counter)
+while not (counter > 100) do
+  break
+  ::continue::
+end

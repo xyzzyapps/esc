@@ -52,10 +52,19 @@ describe("corpus compiles across targets", () => {
     );
   });
 
-  it("c/objc corpus gaps are precise errors, not silent emissions", () => {
+  it("c now compiles the full demo corpus (lists wired via shims)", () => {
     const src = readFileSync("corpus/demo.esc", "utf8");
     const program = parseProgram(src);
-    expect(() => getEmitter("c").emit(program)).toThrow(/list shim|not yet wired/);
+    const files = getEmitter("c").emit(program);
+    const main = files.find((f) => f.path === "main.c")!.content;
+    expect(main).toContain("EscIntList_lit(3, (long long)(1), (long long)(2), (long long)(3))");
+    expect(main).toContain("for (size_t escJ = 0; escJ < (xs)->len; escJ++) {");
+  });
+
+  it("objc corpus gap (list iteration) is a precise error, not invalid output", () => {
+    const src = readFileSync("corpus/demo.esc", "utf8");
+    const program = parseProgram(src);
+    expect(() => getEmitter("objectivec").emit(program)).toThrow(/list/);
   });
 
   it("fib.esc compiles even to C-family with prototypes", () => {

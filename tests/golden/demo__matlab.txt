@@ -1,0 +1,50 @@
+--- sumTo.m
+function escResult = sumTo(n)
+    escResult = missing;
+    total = 0;
+    while total < n
+        total = total + 1;
+    end
+    escResult = total;
+    return;
+end
+
+--- main.m
+who = input("your name? ", 's');
+disp("hello, " + who);
+for i = 1:10
+    if rem(i, 2) == 0
+        continue;
+    end
+    counter = counter + i;
+end
+disp(counter);
+xs = [1, 2, 3];
+for x = xs
+    xf = double(x);
+    xf = xf * 2;
+    disp(xf);
+end
+s = "abc";
+if contains(s, "b")
+    disp("has b");
+    elseif startsWith(s, "z")
+
+        disp("starts z");
+    else
+
+        disp("nothing");
+end
+p = 2 ^ 10;
+q = idivide(7, 2);
+r = rem(7, 2);
+disp(p);
+disp(q);
+disp(r);
+for escI = 1:(3)
+    counter = counter + 1;
+end
+disp(counter);
+while ~(counter > 100)
+    break;
+end

@@ -78,10 +78,60 @@ export class MatlabEmitter extends BaseEmitter {
   }
 
   protected override emitIfExpr(_e: Expr & { kind: "IfExpr" }): string {
+    // Unreachable on the happy path: statements hoist conditionals via
+    // hoistConditionals before rendering (MATRIX-OPERATORS §7).
     return this.fail(
-      "conditional expressions require statement-splitting; not yet wired for Matlab (MATRIX-OPERATORS §7)",
+      "conditional expression reached rendering unhoisted (internal emitter error)",
       { line: 0, column: 0 },
     );
+  }
+
+  /**
+   * Statement-splitting (MATRIX-OPERATORS §7): rewrite IfExpr and `or else`
+   * nodes into fresh temp Identifiers assigned via if-blocks emitted before
+   * the statement. Innermost-first so nested conditionals compose. Returns
+   * the rewritten expression (temps render as plain identifiers).
+   */
+  private hoistConditionals(e: Expr, w: CodeWriter): Expr {
+    const walk = (x: Expr): Expr => {
+      switch (x.kind) {
+        case "IfExpr": {
+          const cond = walk(x.cond);
+          const thenE = walk(x.then);
+          const elseE = walk(x.else);
+          const temp = this.freshTemp("Tern");
+          w.open(`if ${this.emitExpr(cond)}`);
+          w.line(`  ${temp} = ${this.emitExpr(thenE)};`);
+          w.line("else");
+          w.line(`  ${temp} = ${this.emitExpr(elseE)};`);
+          w.close("end");
+          return { kind: "Ident", name: temp, pos: x.pos };
+        }
+        case "Binary": {
+          if (x.op === "coalesce") {
+            // desugar: t = l; if ismissing(t), t = r; end (no double-eval)
+            const left = walk(x.left);
+            const right = walk(x.right);
+            const temp = this.freshTemp("Co");
+            w.line(`${temp} = ${this.emitExpr(left)};`);
+            w.open(`if ismissing(${temp})`);
+            w.line(`  ${temp} = ${this.emitExpr(right)};`);
+            w.close("end");
+            return { kind: "Ident", name: temp, pos: x.pos };
+          }
+          return { ...x, left: walk(x.left), right: walk(x.right) };
+        }
+        case "Unary":
+          return { ...x, operand: walk(x.operand) };
+        case "Call":
+          return { ...x, args: x.args.map(walk) };
+        case "Index":
+          return { ...x, base: walk(x.base), index: walk(x.index) };
+        default:
+          return x;
+      }
+    };
+    return walk(e);
   }
 
   protected override emitCoerce(e: Expr & { kind: "Coerce" }): string {
@@ -143,7 +193,7 @@ export class MatlabEmitter extends BaseEmitter {
     switch (s.kind) {
       case "Put": {
         const target = this.emitExpr(s.target, 0);
-        const value = this.emitExpr(s.value, 0);
+        const value = this.emitExpr(this.hoistConditionals(s.value, w), 0);
         if (s.mode === "into") w.line(`${target} = ${value};`);
         else if (s.mode === "after") w.line(`${target} = ${target} + ${value};`);
         else w.line(`${target} = ${value} + ${target};`);
@@ -151,14 +201,16 @@ export class MatlabEmitter extends BaseEmitter {
       }
       case "Arith": {
         const target = this.emitExpr(s.target, 0);
-        const value = this.emitExpr(s.value, 0);
+        const value = this.emitExpr(this.hoistConditionals(s.value, w), 0);
         const opTok = s.op === "add" ? "+" : s.op === "subtract" ? "-" : "*";
         if (s.op === "divide") w.line(`${target} = ${target} / ${value};`);
         else w.line(`${target} = ${target} ${opTok} ${value};`);
         break;
       }
       case "Assign":
-        w.line(`${this.emitExpr(s.target, 0)} = ${this.emitExpr(s.value, 0)};`);
+        w.line(
+          "${this.emitExpr(s.target, 0)} = ${this.emitExpr(this.hoistConditionals(s.value, w), 0)};",
+        );
         break;
       case "If":
         this.emitIf(s, w);
@@ -208,7 +260,7 @@ export class MatlabEmitter extends BaseEmitter {
         w.line("continue;");
         break;
       case "LocalDecl":
-        if (s.init) w.line(`${s.name} = ${this.emitExpr(s.init, 0)};`);
+        if (s.init) w.line(`${s.name} = ${this.emitExpr(this.hoistConditionals(s.init, w), 0)};`);
         else
           w.line(`${s.name} = ${this.zeroValue(s.type ?? { kind: "scalar", name: "missing" })};`);
         break;
@@ -216,17 +268,17 @@ export class MatlabEmitter extends BaseEmitter {
         w.line(`global ${s.names.join(" ")};`);
         break;
       case "Return":
-        if (s.value) w.line(`escResult = ${this.emitExpr(s.value, 0)};`);
+        if (s.value) w.line(`escResult = ${this.emitExpr(this.hoistConditionals(s.value, w), 0)};`);
         w.line("return;");
         break;
       case "ExitHandler":
         w.line("return;");
         break;
       case "Answer":
-        w.line(`disp(${this.emitExpr(s.value, 0)});`);
+        w.line(`disp(${this.emitExpr(this.hoistConditionals(s.value, w), 0)});`);
         break;
       case "ExprStmt":
-        w.line(`${this.emitExpr(s.expr, 0)};`);
+        w.line(`${this.emitExpr(this.hoistConditionals(s.expr, w), 0)};`);
         break;
     }
   }

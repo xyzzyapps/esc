@@ -57,6 +57,9 @@ export class SwiftEmitter extends CBraceEmitter {
       zero: (t) => this.zeroOf(t),
       typeOf: (t) => this.swiftType(t),
       null_: "nil",
+      tripCountDeclare: (n, init) => `var ${n} = ${init}`,
+      countedLoopHead: (i, from, trip, step) =>
+        `for ${i} in stride(from: (${from}), to: ((${from}) + ((${trip}) * (${step}))), by: ${step})`,
     };
   }
 

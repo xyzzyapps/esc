@@ -1,0 +1,18 @@
+--- EscProgram.cs
+using System;
+using System.Collections.Generic;
+
+public class EscProgram {
+    public static long fib(long n) {
+        if (n < 2) {
+            return n;
+        }
+        return fib(n - 1) + fib(n - 2);
+    }
+
+    public static void Main(string[] args) {
+        for (long i = 0; i <= 10; i++) {
+            Console.WriteLine(fib(i));
+        }
+    }
+}

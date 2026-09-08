@@ -1,0 +1,58 @@
+--- EscProgram.java
+public class EscProgram {
+    static long counter = 0;
+
+    public static long sumTo(long n) {
+        long total = 0;
+        while (total < n) {
+            total += 1;
+        }
+        return total;
+    }
+
+    public static void main(String[] args) {
+        who = escReadLine("your name? ");
+        System.out.println("hello, " & who);
+        for (long i = 1; i <= 10; i++) {
+            if (i % 2 == 0) {
+                continue;
+            }
+            counter += i;
+        }
+        System.out.println(counter);
+        java.util.List<Long> xs = java.util.List.of(1, 2, 3);
+        for (var x : xs) {
+            xf = (double) (x);
+            xf *= 2;
+            System.out.println(xf);
+        }
+        String s = "abc";
+        if (s.contains("b")) {
+            System.out.println("has b");
+        } else if (s.startsWith("z")) {
+            System.out.println("starts z");
+        } else {
+            System.out.println("nothing");
+        }
+        p = Math.pow(2, 10);
+        q = 7 / 2;
+        r = 7 % 2;
+        System.out.println(p);
+        System.out.println(q);
+        System.out.println(r);
+        for (long escI = 0; escI < 3; escI++) {
+            counter += 1;
+        }
+        System.out.println(counter);
+        while (!(counter > 100)) {
+            break;
+        }
+    }
+
+    // esc shim: ask via Scanner (MATRIX-CORE §6).
+    static java.util.Scanner escScanner = new java.util.Scanner(System.in);
+    static String escReadLine(String prompt) {
+        System.out.println(prompt);
+        return escScanner.hasNextLine() ? escScanner.nextLine() : "";
+    }
+}

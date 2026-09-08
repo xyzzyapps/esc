@@ -76,9 +76,9 @@ export class HaskellEmitter extends BaseEmitter {
   }
 
   protected override emitIfExpr(e: Expr & { kind: "IfExpr" }): string {
-    if (containsIdent(e.cond)) {
+    if (containsNonTempIdent(e.cond)) {
       return this.fail(
-        "conditional expressions in expression position require read-hoisting; use a statement-level if for Haskell",
+        "unhoisted variable read in expression-position conditional (statement values are hoisted automatically)",
         e.pos,
       );
     }
@@ -254,7 +254,7 @@ export class HaskellEmitter extends BaseEmitter {
         break;
       case "LocalDecl": {
         const init = s.init
-          ? this.emitExpr(s.init, 0)
+          ? this.emitHoisted(s.init, w)
           : this.zeroValue(s.type ?? { kind: "scalar", name: "missing" });
         w.line(`${s.name} <- newIORef (${init})`);
         break;
@@ -268,14 +268,11 @@ export class HaskellEmitter extends BaseEmitter {
       case "ExitHandler":
         w.line("pure ()");
         break;
-      case "Answer": {
-        const { binds, expr } = this.hoistReads(s.value);
-        for (const b of binds) w.line(b);
-        w.line(`print (${this.emitExprRaw(expr)})`);
+      case "Answer":
+        w.line(`print (${this.emitHoisted(s.value, w)})`);
         break;
-      }
       case "ExprStmt":
-        w.line(this.emitExpr(s.expr, 0));
+        w.line(this.emitHoisted(s.expr, w));
         break;
     }
   }
@@ -285,23 +282,24 @@ export class HaskellEmitter extends BaseEmitter {
       if (s.target.kind !== "Ident")
         this.fail("only simple variable targets are wired for haskell put", s.pos);
       const target = s.target.name;
-      if (s.mode === "into") w.line(`writeIORef ${target} (${this.emitExpr(s.value, 0)})`);
-      else if (s.mode === "after")
-        w.line(`modifyIORef' ${target} (<> (${this.emitExpr(s.value, 0)}))`);
-      else w.line(`modifyIORef' ${target} ((${this.emitExpr(s.value, 0)}) <>)`);
+      const v = this.emitHoisted(s.value, w);
+      if (s.mode === "into") w.line(`writeIORef ${target} (${v})`);
+      else if (s.mode === "after") w.line(`modifyIORef' ${target} (<> (${v}))`);
+      else w.line(`modifyIORef' ${target} ((${v}) <>)`);
       return;
     }
     if (s.kind === "Assign") {
       if (s.target.kind !== "Ident")
         this.fail("only simple variable targets are wired for haskell assign", s.pos);
-      w.line(`writeIORef ${s.target.name} (${this.emitExpr(s.value, 0)})`);
+      const v = this.emitHoisted(s.value, w);
+      w.line(`writeIORef ${s.target.name} (${v})`);
       return;
     }
     if (s.kind === "Arith") {
       if (s.target.kind !== "Ident")
         this.fail("only simple variable targets are wired for haskell arithmetic commands", s.pos);
       const target = s.target.name;
-      const v = this.emitExpr(s.value, 0);
+      const v = this.emitHoisted(s.value, w);
       const opf =
         s.op === "add"
           ? "+ "
@@ -315,6 +313,14 @@ export class HaskellEmitter extends BaseEmitter {
       return;
     }
     this.fail("not an assignment statement", s.pos);
+  }
+
+  /** Hoist all variable reads in an expression into do-bindings; the
+   * remaining expression is pure (safe for if-expressions in any position). */
+  private emitHoisted(e: Expr, w: CodeWriter): string {
+    const { binds, expr } = this.hoistReads(e);
+    for (const b of binds) w.line(b);
+    return this.emitExprRaw(expr);
   }
 
   private emitIf(s: Stmt & { kind: "If" }, w: CodeWriter): void {
@@ -504,20 +510,22 @@ export class HaskellEmitter extends BaseEmitter {
   }
 }
 
-function containsIdent(e: Expr): boolean {
+function containsNonTempIdent(e: Expr): boolean {
   switch (e.kind) {
     case "Ident":
-      return true;
+      return !/^escT\d+$/.test(e.name);
     case "Binary":
-      return containsIdent(e.left) || containsIdent(e.right);
+      return containsNonTempIdent(e.left) || containsNonTempIdent(e.right);
     case "Unary":
-      return containsIdent(e.operand);
+      return containsNonTempIdent(e.operand);
     case "Call":
-      return e.args.some(containsIdent);
+      return e.args.some(containsNonTempIdent);
     case "Index":
-      return containsIdent(e.base) || containsIdent(e.index);
+      return containsNonTempIdent(e.base) || containsNonTempIdent(e.index);
     case "IfExpr":
-      return containsIdent(e.cond) || containsIdent(e.then) || containsIdent(e.else);
+      return (
+        containsNonTempIdent(e.cond) || containsNonTempIdent(e.then) || containsNonTempIdent(e.else)
+      );
     default:
       return false;
   }

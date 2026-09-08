@@ -51,6 +51,9 @@ export class PhpEmitter extends CBraceEmitter {
       zero: (t) => this.zeroOf(t),
       typeOf: (t) => this.phpType(t),
       null_: "null",
+      tripCountDeclare: (n, init) => `$${n} = ${init};`,
+      countedLoopHead: (i, from, trip, step) =>
+        `for ($${i} = ${from}; $${trip}-- > 0; $${i} += ${step})`,
     };
   }
 

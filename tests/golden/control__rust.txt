@@ -1,0 +1,23 @@
+--- main.rs
+#![allow(non_snake_case)]
+#![allow(non_upper_case_globals)]
+
+fn main() {
+    let mut matrix: Vec<i64> = vec![3, 1, 4, 1, 5];
+    let mut best: i64 = 0;
+    for x in &matrix {
+        if (x > best) {
+            best = x;
+        }
+    }
+    println!("{}", best);
+    let mut i: i64 = 0;
+    while (!(i >= 5)) {
+        v = matrix[i];
+        if (v == 4) {
+            println!("{}", "found at");
+            println!("{}", i);
+        }
+        i += 1;
+    }
+}

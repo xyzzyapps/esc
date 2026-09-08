@@ -62,6 +62,9 @@ export class GoEmitter extends CBraceEmitter {
       zero: (t) => this.zeroOf(t),
       typeOf: (t) => this.goType(t),
       null_: "nil",
+      tripCountDeclare: (n, init) => `var ${n} int64 = ${init}`,
+      countedLoopHead: (i, from, trip, step) =>
+        `for ${i} := ${from}; ${trip} > 0; ${i}, ${trip} = ${i}+${step}, ${trip}-1`,
     };
   }
 

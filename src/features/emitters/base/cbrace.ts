@@ -54,6 +54,10 @@ export interface CBraceConfig {
   typeOf: (t: EscType) => string;
   /** null/nil literal for missing. */
   null_: string;
+  /** Dynamic-step loop: trip counter declaration (defaults to intType decl). */
+  tripCountDeclare?: (trip: string, init: string) => string;
+  /** Dynamic-step loop: counted-loop head (defaults to C-style for). */
+  countedLoopHead?: (i: string, from: string, trip: string, step: string) => string;
 }
 
 export abstract class CBraceEmitter extends BaseEmitter implements EmitterIface {
@@ -276,15 +280,33 @@ export abstract class CBraceEmitter extends BaseEmitter implements EmitterIface 
     const from = this.emitExpr(s.from);
     const to = this.emitExpr(s.to);
     if (s.step) {
-      // step-sign aware emission; dynamic (non-constant) steps need the
-      // trip-count precompute described in MATRIX-LOOPS §2 n.1 — v1 emits
-      // a precise error instead of guessing comparison direction.
       const stepLit = constInt(s.step);
       if (stepLit === null) {
-        this.fail(
-          "dynamic 'by' step is not yet supported for C-family targets; use a constant step",
-          s.pos,
+        // Dynamic step: precompute the trip count and emit a counted loop
+        // (MATRIX-LOOPS §2 n.1). count = (b-a)/s+1 ascending, (a-b)/(-s)+1
+        // descending, clamped at 0 when the direction is exhausted.
+        const trip = this.freshTemp("Trip");
+        const st = this.emitExpr(s.step);
+        w.line(
+          (this.config.tripCountDeclare ?? ((n, init) => `${this.config.intType} ${n} = ${init};`))(
+            trip,
+            "0",
+          ),
         );
+        w.open(`if (${st} > 0) {`);
+        w.line(`${trip} = (${to} - ${from}) / ${st} + 1;`);
+        w.close("}");
+        w.open(`else if (${st} < 0) {`);
+        w.line(`${trip} = (${from} - ${to}) / (-(${st})) + 1;`);
+        w.close("}");
+        w.line(`if (${trip} < 0) ${trip} = 0;`);
+        const head =
+          this.config.countedLoopHead?.(s.varName, from, trip, st) ??
+          `for (${this.config.intType} ${s.varName} = ${from}; ${trip}-- > 0; ${s.varName} += ${st})`;
+        w.open(`${head} {`);
+        this.emitBody(s.body, w);
+        w.close("}");
+        return;
       }
       const cmp = stepLit >= 0 ? "<=" : ">=";
       const opTok = stepLit >= 0 ? "+" : "-";

@@ -145,10 +145,19 @@ describe("matlab backend", () => {
     expect(out).toContain("rem(a, b)");
   });
 
-  it("rejects conditional expressions with a precise message", () => {
-    expect(() => emit("matlab", "on main\n  put (if c then 1 else 2) into x\nend main")).toThrow(
-      /statement-splitting/,
-    );
+  it("splits conditional expressions into temp-variable if-blocks", () => {
+    const out = emit("matlab", "on main\n  put (if c then 1 else 2) into x\nend main");
+    expect(out).toContain("if c");
+    expect(out).toContain("escTern1 = 1;");
+    expect(out).toContain("escTern1 = 2;");
+    expect(out).toContain("x = escTern1;");
+  });
+
+  it("splits or-else into ismissing desugaring", () => {
+    const out = emit("matlab", "on main\n  put o or else 5 into x\nend main");
+    expect(out).toContain("escCo1 = o;");
+    expect(out).toContain("if ismissing(escCo1)");
+    expect(out).toContain("escCo1 = 5;");
   });
 });
 

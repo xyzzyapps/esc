@@ -1,0 +1,83 @@
+--- main.lisp
+;; esc runtime shims (generated)
+(defun esc-trunc (a b) (truncate (/ a b)))
+(defun esc-concat (a b) (concatenate 'string a b))
+(defun esc-contains (s sub) (and (search sub s) t))
+(defun esc-not-equalp (a b) (not (equalp a b)))
+(defun esc-shl (a n) (ash a n))
+(defun esc-shr (a n) (ash a (- n)))
+(defun esc-starts-with (s prefix) (and (>= (length s) (length prefix)) (string= s prefix :end1 (length prefix))))
+(defun esc-ends-with (s suffix) (and (>= (length s) (length suffix)) (string= s suffix :start1 (- (length s) (length suffix)))))
+(defun esc-ask (prompt) (format t "~a" prompt) (finish-output) (or (read-line nil nil "") ""))
+
+(defparameter counter 0)
+
+(defun sumTo (n)
+  (let (total)
+    (progn
+      (setf total 0)
+      (loop while (< total n) do
+        (block escBody1
+          (incf total 1)
+        )
+      )
+      (return-from sumTo total)
+    )
+  )
+)
+
+(progn
+  (setf who (esc-ask "your name? "))
+  (format t "~&~a~%" esc-concat("hello, ", who))
+  (loop for i from 1 to 10 do
+    (block escBody1
+      (if equalp((rem i 2), 0)
+        (progn
+          (return-from escBody1 nil)
+        )
+        nil
+      )
+      (incf counter i)
+    )
+  )
+  (format t "~&~a~%" counter)
+  (setf xs (list 1 2 3))
+  (loop for x in xs do
+    (block escBody1
+      (setf xf (coerce x 'double-float))
+      (setf xf (* xf 2))
+      (format t "~&~a~%" xf)
+    )
+  )
+  (setf s "abc")
+  (if esc-contains(s, "b")
+    (progn
+      (format t "~&~a~%" "has b")
+    )
+    (if esc-starts-with(s, "z")
+      (progn
+        (format t "~&~a~%" "starts z")
+      )
+      (progn
+        (format t "~&~a~%" "nothing")
+      )
+    )
+  )
+  (setf p expt(2, 10))
+  (setf q esc-trunc(7, 2))
+  (setf r (rem 7 2))
+  (format t "~&~a~%" p)
+  (format t "~&~a~%" q)
+  (format t "~&~a~%" r)
+  (loop repeat 3 do
+    (block escBody1
+      (incf counter 1)
+    )
+  )
+  (format t "~&~a~%" counter)
+  (loop until (> counter 100) do
+    (block escBody1
+      (loop-finish)
+    )
+  )
+)

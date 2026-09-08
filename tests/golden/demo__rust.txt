@@ -1,0 +1,59 @@
+--- main.rs
+// esc shim: ask via stdin (MATRIX-CORE §6).
+fn esc_ask(prompt: &str) -> String {
+    println!("{}", prompt);
+    let mut line = String::new();
+    std::io::stdin().read_line(&mut line).unwrap();
+    line.trim_end_matches(['\n', '\r']).to_string()
+}
+#![allow(non_snake_case)]
+#![allow(non_upper_case_globals)]
+
+static counter: std::sync::Mutex<i64> = std::sync::Mutex::new(0);
+
+i64 sumTo(i64 n) {
+    let mut total: i64 = 0;
+    while (total < n) {
+        total += 1;
+    }
+    return total;
+}
+
+fn main() {
+    who = esc_ask("your name? ");
+    println!("{}", format!("{}{}", "hello, ", who));
+    for i in (1)..=(10) {
+        if (i % 2 == 0) {
+            continue;
+        }
+        counter += i;
+    }
+    println!("{}", counter);
+    let mut xs: Vec<i64> = vec![1, 2, 3];
+    for x in &xs {
+        xf = (x) as f64;
+        xf *= 2;
+        println!("{}", xf);
+    }
+    let mut s: String = "abc";
+    if (s.contains("b")) {
+        println!("{}", "has b");
+    } else if (s.starts_with("z")) {
+        println!("{}", "starts z");
+    } else {
+        println!("{}", "nothing");
+    }
+    p = ((2) as f64).powf((10) as f64);
+    q = 7 / 2;
+    r = 7 % 2;
+    println!("{}", p);
+    println!("{}", q);
+    println!("{}", r);
+    for escI in 0..(3) {
+        counter += 1;
+    }
+    println!("{}", counter);
+    while (!(counter > 100)) {
+        break;
+    }
+}

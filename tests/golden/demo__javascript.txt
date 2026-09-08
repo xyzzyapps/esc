@@ -1,0 +1,52 @@
+--- main.js
+// esc shim: Node has no prompt(); fails only if executed.
+function escAsk(p) {
+  console.log(p);
+  throw new Error("ask is not supported in this runtime");
+}
+let counter = 0;
+
+function sumTo(n) {
+  let total = 0;
+  while (total < n) {
+    total += 1;
+  }
+  return total;
+}
+
+who = escAsk("your name? ");
+console.log("hello, " & who);
+for (let i = 1; i <= 10; i++) {
+  if (i % 2 == 0) {
+    continue;
+  }
+  counter += i;
+}
+console.log(counter);
+let xs = [1, 2, 3];
+for (const x of xs) {
+  xf = (x) * 1.0;
+  xf *= 2;
+  console.log(xf);
+}
+let s = "abc";
+if (s.includes("b")) {
+  console.log("has b");
+} else if (s.startsWith("z")) {
+  console.log("starts z");
+} else {
+  console.log("nothing");
+}
+p = 2 ** 10;
+q = 7 / 2;
+r = 7 % 2;
+console.log(p);
+console.log(q);
+console.log(r);
+for (let escI = 0; escI < 3; escI++) {
+  counter += 1;
+}
+console.log(counter);
+while (!(counter > 100)) {
+  break;
+}

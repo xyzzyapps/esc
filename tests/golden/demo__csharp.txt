@@ -1,0 +1,60 @@
+--- EscProgram.cs
+using System;
+using System.Collections.Generic;
+
+public class EscProgram {
+    static long counter = 0;
+
+    public static long sumTo(long n) {
+        long total = 0;
+        while (total < n) {
+            total += 1;
+        }
+        return total;
+    }
+
+    public static void Main(string[] args) {
+        who = escAsk("your name? ");
+        Console.WriteLine("hello, " & who);
+        for (long i = 1; i <= 10; i++) {
+            if (i % 2 == 0) {
+                continue;
+            }
+            counter += i;
+        }
+        Console.WriteLine(counter);
+        List<long> xs = new List<object> { 1, 2, 3 };
+        foreach (var x in xs) {
+            xf = (double)(x);
+            xf *= 2;
+            Console.WriteLine(xf);
+        }
+        string s = "abc";
+        if (s.Contains("b")) {
+            Console.WriteLine("has b");
+        } else if (s.StartsWith("z")) {
+            Console.WriteLine("starts z");
+        } else {
+            Console.WriteLine("nothing");
+        }
+        p = Math.Pow(2, 10);
+        q = 7 / 2;
+        r = 7 % 2;
+        Console.WriteLine(p);
+        Console.WriteLine(q);
+        Console.WriteLine(r);
+        for (long escI = 0; escI < 3; escI++) {
+            counter += 1;
+        }
+        Console.WriteLine(counter);
+        while (!(counter > 100)) {
+            break;
+        }
+    }
+
+    // esc shim: ask via Console (MATRIX-CORE §6).
+    static string escAsk(string prompt) {
+        Console.WriteLine(prompt);
+        return Console.ReadLine() ?? "";
+    }
+}

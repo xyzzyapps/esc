@@ -165,7 +165,7 @@ export abstract class BaseEmitter implements EmitterContract {
       case "Call":
         return `${this.funcIdent(e.name)}(${e.args.map((a) => this.emitExpr(a)).join(", ")})`;
       case "Index":
-        return this.indexForm(this.emitExpr(e.base, PRIMARY), this.emitExpr(e.index));
+        return this.indexRead(e);
       case "Member":
         return this.memberForm(this.emitExpr(e.obj, PRIMARY), this.ident(e.name));
       case "IfExpr":
@@ -279,6 +279,11 @@ export abstract class BaseEmitter implements EmitterContract {
   /** Index rendering: WL overrides for [[i]] (MATRIX-CORE §4 n.1). */
   protected indexForm(base: string, index: string): string {
     return `${base}[${index}]`;
+  }
+
+  /** Type-aware index read; C/ObjC override for list-pointer bases. */
+  protected indexRead(e: Expr & { kind: "Index" }): string {
+    return this.indexForm(this.emitExpr(e.base, PRIMARY), this.emitExpr(e.index));
   }
 
   protected memberForm(obj: string, name: string): string {

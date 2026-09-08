@@ -1,0 +1,22 @@
+--- EscProgram.java
+public class EscProgram {
+    public static void main(String[] args) {
+        java.util.List<Long> matrix = java.util.List.of(3, 1, 4, 1, 5);
+        long best = 0;
+        for (var x : matrix) {
+            if (x > best) {
+                best = x;
+            }
+        }
+        System.out.println(best);
+        long i = 0;
+        while (!(i >= 5)) {
+            v = matrix[i];
+            if (v == 4) {
+                System.out.println("found at");
+                System.out.println(i);
+            }
+            i += 1;
+        }
+    }
+}

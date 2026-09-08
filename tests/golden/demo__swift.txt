@@ -1,0 +1,55 @@
+--- main.swift
+import Foundation
+
+// esc shim: ask via stdin (MATRIX-CORE §6).
+func escAsk(_ prompt: String) -> String {
+    print(prompt)
+    guard let line = readLine() else { return "" }
+    return line
+}
+var counter: Int = 0
+
+func sumTo(n: Int) -> Int {
+    var total: Int = 0
+    while (total < n) {
+        total += 1;
+    }
+    return total;
+}
+
+who = escAsk("your name? ");
+print("hello, " & who)
+for i in (1)...(10) {
+    if (i % 2 == 0) {
+        continue;
+    }
+    counter += i;
+}
+print(counter)
+var xs: [Int] = [1, 2, 3]
+for x in xs {
+    xf = Double(x);
+    xf *= 2;
+    print(xf)
+}
+var s: String = "abc"
+if (s.contains("b")) {
+    print("has b")
+} else if (s.hasPrefix("z")) {
+    print("starts z")
+} else {
+    print("nothing")
+}
+p = pow(2, 10);
+q = 7 / 2;
+r = 7 % 2;
+print(p)
+print(q)
+print(r)
+for escI in 0..<(3) {
+    counter += 1;
+}
+print(counter)
+while (!(counter > 100)) {
+    break;
+}

@@ -1,0 +1,56 @@
+-- demo.esc: kitchen-sink corpus exercising every construct class.
+-- Handlers, globals, all loop forms, arithmetic commands, string ops,
+-- conditionals, coercions, and I/O.
+
+global counter as integer = 0
+
+on main
+  put ask "your name? " into who
+  answer "hello, " & who
+
+  repeat with i = 1 to 10
+    if i mod 2 is 0 then next repeat
+    add i to counter
+  end repeat
+  answer counter
+
+  local xs as list of integer = [1, 2, 3]
+  repeat with x in xs
+    put x as real into xf
+    multiply xf by 2
+    answer xf
+  end repeat
+
+  local s as string = "abc"
+  if s contains "b" then
+    answer "has b"
+  else if s starts with "z" then
+    answer "starts z"
+  else
+    answer "nothing"
+  end if
+
+  put 2 ^ 10 into p
+  put 7 div 2 into q
+  put 7 mod 2 into r
+  answer p
+  answer q
+  answer r
+
+  repeat 3 times
+    add 1 to counter
+  end repeat
+  answer counter
+
+  repeat until counter is greater than 100
+    exit repeat
+  end repeat
+end main
+
+on sumTo n as integer returns integer
+  local total as integer = 0
+  repeat while total is less than n
+    add 1 to total
+  end repeat
+  return total
+end sumTo

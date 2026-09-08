@@ -1,0 +1,152 @@
+# esc — English Syntax Compiler
+
+An English-like programming language (inspired by HyperTalk and Inform 7)
+that transpiles **1:1** to **20 target languages**, CoffeeScript-style:
+
+> **C, C++, Python, Haskell, PHP, Java, Rust, SQL, JavaScript, C#, Swift,
+> Go, Dart, TypeScript, Common Lisp, Mathematica, Matlab, Objective-C,
+> Lua, R**
+
+Every operator, type syntax, loop construct, and function-declaration form
+in the source language has exactly one well-defined lowering per target,
+specified in the matrix documents under [`docs/`](docs/).
+
+## Example
+
+Source (`corpus/fib.esc`):
+
+```
+on fib n as integer returns integer
+  if n is less than 2 then
+    return n
+  end if
+  return fib(n - 1) + fib(n - 2)
+end fib
+
+on main
+  repeat with i = 0 to 10
+    answer fib(i)
+  end repeat
+end main
+```
+
+Compile to Python, Go, and C:
+
+```
+npx tsx src/features/cli/main.ts corpus/fib.esc -t python,go,c --out out
+```
+
+The Python output:
+
+```python
+def fib(n: int) -> int:
+    if n < 2:
+        return n
+    return fib(n - 1) + fib(n - 2)
+
+for i in range(0, 10 + 1):
+    print(fib(i))
+```
+
+The C output compiles with gcc and runs correctly (verified in CI-style
+smoke testing):
+
+```
+0 1 1 2 3 5 8 13 21 34 55
+```
+
+## Getting started
+
+```bash
+npm install
+npm run build      # tsc
+npm test           # vitest (102 tests)
+npm run lint       # biome
+```
+
+Run the compiler:
+
+```bash
+npx tsx src/features/cli/main.ts <file.esc> -t <targets> [--out dir] [--list] [--verbose]
+# e.g.
+npx tsx src/features/cli/main.ts corpus/demo.esc -t python,rust,lua --out out
+```
+
+Targets with limited support (SQL: query/CTE subset only; C/ObjC: no
+dynamic lists in v1) fail with **structured compile-time errors** — never
+with invalid emitted code.
+
+## The language (quick reference)
+
+```
+global counter as integer = 0
+
+on main
+  put ask "your name? " into who        -- input
+  answer "hello, " & who                -- print
+
+  local xs as list of integer = [1, 2, 3]
+  repeat with x in xs                   -- for-each
+    put x as real into xf
+  end repeat
+
+  repeat with i = 1 to 10               -- inclusive range
+    if i mod 2 is 0 then next repeat
+    add i to counter
+  end repeat
+
+  repeat while counter < 100            -- also: repeat until c,
+    exit repeat                         -- repeat forever, repeat n times
+  end repeat
+
+  if s starts with "a" then             -- and/or/not, contains, ends with
+    answer "yes"
+  else if s contains "b" then
+    answer "maybe"
+  else
+    answer "no"
+  end if
+
+  put 7 div 2 into q                    -- truncating integer division
+  put 7 mod 2 into r                    -- dividend-sign remainder
+  put 2 ^ 10 into p                     -- real power
+  put a band b into w                   -- bitwise: band bor bxor bnot
+  put (if c then 1 else 2) into t       -- conditional expression
+end main
+```
+
+## Architecture
+
+```
+source → lexer → parser → typed IR → BaseEmitter (precedence-driven
+parenthesization) → per-target backend → emitted files
+```
+
+See [`SPEC.md`](SPEC.md) for the full SRS and
+[`docs/MATRIX-*.md`](docs/) for the normative per-target mapping tables
+(operators, types, loops, functions, core grammar).
+
+## Project layout
+
+```
+src/features/lexer/      tokens
+src/features/parser/     recursive descent + Pratt
+src/features/ir/         typed AST + round-trip printer
+src/features/emitters/   base/ + one module per target + registry
+src/features/cli/        esc command line
+src/shared/              logger, diagnostics
+corpus/                  test programs
+tests/                   unit + conformance + corpus tests
+docs/                    normative mapping matrices
+```
+
+## Adding a target
+
+A new target needs only a backend module and one `register()` call —
+no core changes. Lua and R were added exactly this way (see
+`tests/emitters/phase7.test.ts`).
+
+## Status
+
+v0.1: 20 targets, 102 tests green, C/OC shims, matrix-driven, CLI working.
+Known gaps are listed in SPEC.md §6.

@@ -1,0 +1,61 @@
+#ifndef ESC_SHIM_H
+#define ESC_SHIM_H
+
+/* esc runtime shim (generated). Helpers for immutable strings and input. */
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static char* esc_strcat(const char* a, const char* b) {
+    size_t la = strlen(a), lb = strlen(b);
+    char* out = (char*)malloc(la + lb + 1);
+    if (!out) return NULL;
+    memcpy(out, a, la);
+    memcpy(out + la, b, lb);
+    out[la + lb] = '\0';
+    return out;
+}
+
+static int esc_contains(const char* a, const char* b) {
+    return strstr(a, b) != NULL;
+}
+
+static int esc_startswith(const char* a, const char* b) {
+    return strncmp(a, b, strlen(b)) == 0;
+}
+
+static int esc_endswith(const char* a, const char* b) {
+    size_t la = strlen(a), lb = strlen(b);
+    return la >= lb && strcmp(a + la - lb, b) == 0;
+}
+
+static char* esc_readline(const char* prompt) {
+    printf("%s\n", prompt);
+    size_t cap = 256, len = 0;
+    char* buf = (char*)malloc(cap);
+    int c;
+    while ((c = getchar()) != EOF && c != '\n') {
+        if (len + 1 >= cap) {
+            cap *= 2;
+            buf = (char*)realloc(buf, cap);
+        }
+        buf[len++] = (char)c;
+    }
+    buf[len] = '\0';
+    return buf;
+}
+
+static char* esc_int_to_str(long long v) {
+    char* s = (char*)malloc(32);
+    snprintf(s, 32, "%lld", v);
+    return s;
+}
+
+static char* esc_real_to_str(double v) {
+    char* s = (char*)malloc(64);
+    snprintf(s, 64, "%g", v);
+    return s;
+}
+
+#endif /* ESC_SHIM_H */

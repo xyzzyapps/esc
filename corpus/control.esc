@@ -1,0 +1,21 @@
+-- records.esc: exercises nested control flow and member/index access.
+on main
+  local matrix as list of integer = [3, 1, 4, 1, 5]
+  local best as integer = 0
+  repeat with x in matrix
+    if x is greater than best then
+      put x into best
+    end if
+  end repeat
+  answer best
+
+  local i as integer = 0
+  repeat until i is greater than or equal to 5
+    put matrix[i] into v
+    if v is 4 then
+      answer "found at"
+      answer i
+    end if
+    add 1 to i
+  end repeat
+end main

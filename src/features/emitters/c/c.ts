@@ -1,0 +1,305 @@
+/**
+ * C backend (tier 2).
+ * MATRIX deltas: realdiv with explicit double casts (MATRIX-OPERATORS §1);
+ * string ops via esc_shim.h (MATRIX-OPERATORS §5); printf format selection
+ * via a declaration-tracking type environment (unannotated expressions get
+ * a precise "annotate" error per the MATRIX-CORE diagnostics contract);
+ * prototypes for all handlers (MATRIX-FUNCTIONS §2).
+ */
+import type { BinaryOp, EscType, Expr, Program, Stmt } from "../../ir/nodes.js";
+import { typeName } from "../../ir/nodes.js";
+import { type CBraceConfig, CBraceEmitter } from "../base/cbrace.js";
+import { CodeWriter } from "../base/writer.js";
+import type { EmitOptions, EmittedFile } from "../emitter.js";
+import { ESC_SHIM_H } from "./shim.js";
+
+export class CEmitter extends CBraceEmitter {
+  readonly target = "c" as const;
+  readonly extension = "c";
+  readonly needsTypes = true;
+
+  private needsMath = false;
+  private needsAsk = false;
+  private typeEnv = new Map<string, EscType>();
+  private handlerReturns = new Map<string, EscType>();
+
+  constructor() {
+    super();
+    this.configure(this.buildConfig());
+    this.setOp("realdiv", { prec: 70, form: { kind: "infix", token: "/", space: true } }); // custom below
+    this.setOp("concat", { prec: 60, form: { kind: "call", name: "esc_strcat" } });
+    this.setOp("contains", { prec: 40, form: { kind: "call", name: "esc_contains" } });
+    this.setOp("startsWith", { prec: 40, form: { kind: "call", name: "esc_startswith" } });
+    this.setOp("endsWith", { prec: 40, form: { kind: "call", name: "esc_endswith" } });
+    this.setOp("pow", { prec: 80, right: true, form: { kind: "call", name: "pow" } });
+    this.setUnary("not", { prec: 90, form: { kind: "prefix", token: "!", space: false } });
+  }
+
+  private buildConfig(): CBraceConfig {
+    return {
+      intType: "long long",
+      realType: "double",
+      boolType: "bool",
+      stringType: "const char*",
+      declare: (type, name, init) => `${type ?? "/* untyped */"} ${name} = ${init ?? "0"};`,
+      forEach: (v, list) => {
+        // C lists need the shim list type; not wired in v1
+        this.fail("list iteration requires the esc list shim; not yet wired for C", {
+          line: 0,
+          column: 0,
+        });
+      },
+      rangeHead: (i, from, to) => `for (long long ${i} = ${from}; ${i} <= ${to}; ${i}++)`,
+      timesHead: (i, n) => `for (long long ${i} = 0; ${i} < ${n}; ${i}++)`,
+      print: (e) => `printf("%s\\n", ${e});`, // replaced by typed printAnswer
+      concatToken: "+",
+      pow: (a, b) => {
+        this.needsMath = true;
+        return `pow(${a}, ${b})`;
+      },
+      divideForm: (x, v) => `${x} /= (double)(${v})`,
+      strOf: (e) => e, // custom coercion below
+      realOf: (e) => `(double)(${e})`,
+      intOf: (e) => `(long long)(${e})`,
+      ask: (prompt) => {
+        this.needsAsk = true;
+        return `esc_readline(${prompt})`;
+      },
+      zero: (t) => this.zeroOf(t),
+      typeOf: (t) => this.cType(t),
+      null_: "NULL",
+    };
+  }
+
+  private zeroOf(t: EscType): string {
+    switch (t.kind) {
+      case "scalar":
+        switch (t.name) {
+          case "integer":
+            return "0";
+          case "real":
+            return "0.0";
+          case "boolean":
+            return "false";
+          case "string":
+            return '""';
+          case "missing":
+            return "NULL";
+        }
+        break;
+      case "list":
+        this.fail("list types require the esc list shim; not yet wired for C", {
+          line: 0,
+          column: 0,
+        });
+        break;
+      case "dictionary":
+        this.fail("dictionary types require the esc dict shim; not yet wired for C", {
+          line: 0,
+          column: 0,
+        });
+        break;
+      case "optional":
+        return "NULL";
+      case "record":
+        this.fail("records not yet wired for C", { line: 0, column: 0 });
+    }
+  }
+
+  private cType(t: EscType): string {
+    switch (t.kind) {
+      case "scalar":
+        switch (t.name) {
+          case "integer":
+            return "long long";
+          case "real":
+            return "double";
+          case "boolean":
+            return "bool";
+          case "string":
+            return "const char*";
+          case "missing":
+            return "void*";
+        }
+        break;
+      case "list":
+      case "dictionary":
+        this.fail(`container types not yet wired for C (${typeName(t)})`, { line: 0, column: 0 });
+        break;
+      case "optional":
+        return `${this.cType(t.of)}*`;
+      case "record":
+        return this.fail("record types not yet wired for C", { line: 0, column: 0 });
+    }
+  }
+
+  // -- typed printf / string coercion (needs the declaration environment) ----
+
+  protected override emitStmt(s: Stmt, w: CodeWriter): void {
+    if (s.kind === "LocalDecl" && s.type) this.typeEnv.set(s.name, s.type);
+    if (s.kind === "Answer") {
+      w.line(this.printAnswer(s.value));
+      return;
+    }
+    super.emitStmt(s, w);
+  }
+
+  protected override emitFunction(h: Program["handlers"][number], w: CodeWriter): void {
+    for (const p of h.params) if (p.type) this.typeEnv.set(p.name, p.type);
+    super.emitFunction(h, w);
+    this.typeEnv.clear(); // params are function-scoped; globals re-added below
+    for (const g of this.globals)
+      this.typeEnv.set(g.name, g.type ?? { kind: "scalar", name: "missing" });
+  }
+
+  private globals: Program["globals"] = [];
+
+  private printAnswer(e: Expr): string {
+    const fmt = this.formatFor(e);
+    return `printf("${fmt}\\n", ${this.emitExpr(e)});`;
+  }
+
+  private formatFor(e: Expr): string {
+    if (e.kind === "StrLit") return "%s";
+    if (e.kind === "IntLit") return "%lld";
+    if (e.kind === "RealLit") return "%f";
+    if (e.kind === "BoolLit") return "%d";
+    if (e.kind === "Binary" && e.op === "concat") return "%s"; // concat is string-typed by construction
+    if (e.kind === "IfExpr") return this.formatFor(e.then);
+    if (e.kind === "Call") {
+      const t = this.handlerReturns.get(e.name);
+      if (t?.kind === "scalar") {
+        switch (t.name) {
+          case "integer":
+            return "%lld";
+          case "real":
+            return "%f";
+          case "boolean":
+            return "%d";
+          case "string":
+            return "%s";
+          default:
+            break;
+        }
+      }
+    }
+    if (e.kind === "Ident") {
+      const t = this.typeEnv.get(e.name);
+      if (t?.kind === "scalar") {
+        switch (t.name) {
+          case "integer":
+            return "%lld";
+          case "real":
+            return "%f";
+          case "boolean":
+            return "%d";
+          case "string":
+            return "%s";
+          default:
+            break;
+        }
+      }
+    }
+    return this.fail(
+      "cannot infer printf format in C; annotate the expression (as string / as integer / as real)",
+      e.pos,
+    );
+  }
+
+  protected override emitBinaryOpCustom(op: BinaryOp, left: Expr, right: Expr): string | null {
+    if (op === "realdiv") {
+      // esc divide is real; C needs explicit casts (MATRIX-OPERATORS §1)
+      return `((double)(${this.emitExpr(left)})) / ((double)(${this.emitExpr(right)}))`;
+    }
+    if (op === "mod") return `${this.emitExpr(left, 71)} % ${this.emitExpr(right, 71)}`;
+    return super.emitBinaryOpCustom(op, left, right);
+  }
+
+  protected override emitCoerce(e: Expr & { kind: "Coerce" }): string {
+    if (e.to.kind === "scalar" && e.to.name === "string") {
+      const inner = e.expr;
+      if (inner.kind === "StrLit") return this.emitExpr(inner);
+      if (inner.kind === "Ident") {
+        const t = this.typeEnv.get(inner.name);
+        if (t?.kind === "scalar") {
+          if (t.name === "integer") return `esc_int_to_str(${this.emitExpr(inner)})`;
+          if (t.name === "real") return `esc_real_to_str(${this.emitExpr(inner)})`;
+          if (t.name === "string") return this.emitExpr(inner);
+          if (t.name === "boolean") return `((${this.emitExpr(inner)}) ? "true" : "false")`;
+        }
+      }
+      return this.fail(
+        "cannot infer 'as string' lowering in C; annotate the variable or use a literal",
+        e.pos,
+      );
+    }
+    return super.emitCoerce(e);
+  }
+
+  protected override listLiteral(_items: Expr[]): string {
+    return this.fail("list literals require the esc list shim; not yet wired for C", {
+      line: 0,
+      column: 0,
+    });
+  }
+
+  emit(program: Program, options?: EmitOptions): EmittedFile[] {
+    this.globals = program.globals;
+    for (const g of program.globals)
+      this.typeEnv.set(g.name, g.type ?? { kind: "scalar", name: "missing" });
+    for (const h of program.handlers) if (h.returns) this.handlerReturns.set(h.name, h.returns);
+
+    const w = new CodeWriter("    ");
+    const main = program.handlers.find((h) => h.isMain);
+    const others = program.handlers.filter((h) => !h.isMain);
+
+    w.line("#include <stdio.h>");
+    w.line("#include <stdlib.h>");
+    if (this.needsMath) w.line("#include <math.h>");
+    w.line('#include "esc_shim.h"');
+    w.blank();
+
+    // globals at file scope (MATRIX-FUNCTIONS §3)
+    for (const g of program.globals) {
+      const type = this.config.typeOf(g.type ?? { kind: "scalar", name: "missing" });
+      const init = g.init
+        ? this.emitExpr(g.init)
+        : this.config.zero(g.type ?? { kind: "scalar", name: "missing" });
+      w.line(`static ${type} ${g.name} = ${init};`);
+    }
+    if (program.globals.length > 0) w.blank();
+
+    // prototypes first: mutual recursion + any-order declarations (MATRIX-FUNCTIONS §2)
+    for (const h of others) w.line(`${this.prototypeOf(h)};`);
+    if (others.length > 0) w.blank();
+
+    for (const h of others) {
+      this.emitFunction(h, w);
+      w.blank();
+    }
+    if (main) {
+      w.open("int main(void) {");
+      this.emitBody(main.body, w);
+      w.line("return 0;");
+      w.close("}");
+    }
+
+    const shimFile: EmittedFile = { path: "esc_shim.h", content: ESC_SHIM_H };
+    return [
+      shimFile,
+      { path: `${options?.baseName ?? "main"}.${this.extension}`, content: w.toString() },
+    ];
+  }
+
+  private prototypeOf(h: Program["handlers"][number]): string {
+    const params = h.params
+      .map((p) => {
+        if (!p.type)
+          return this.fail(`untyped parameter '${p.name}' requires a type annotation for C`, p.pos);
+        return `${this.config.typeOf(p.type)} ${p.name}`;
+      })
+      .join(", ");
+    const ret = h.returns ? this.config.typeOf(h.returns) : "void";
+    return `${ret} ${h.name}(${params})`;
+  }
+}

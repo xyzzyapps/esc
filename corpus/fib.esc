@@ -1,0 +1,12 @@
+on fib n as integer returns integer
+  if n is less than 2 then
+    return n
+  end if
+  return fib(n - 1) + fib(n - 2)
+end fib
+
+on main
+  repeat with i = 0 to 10
+    answer fib(i)
+  end repeat
+end main

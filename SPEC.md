@@ -1,0 +1,144 @@
+# SPEC.md — esc (English Syntax Compiler)
+
+Software Requirements Specification. This document is the reference for any
+future agent working on the project. Normative matrix documents live in
+`docs/`; this file links them and defines the architecture.
+
+## 1. Purpose
+
+esc is a CoffeeScript-style transpiler: it compiles an English-like,
+HyperTalk/Inform-7-inspired source language into 20 target languages with a
+1:1 mapping of every operator, type, loop, and function-declaration form.
+
+Target languages: C, C++, Python, Haskell, PHP, Java, Rust, SQL, JavaScript,
+C#, Swift, Go, Dart, TypeScript, Lisp (Common Lisp), Mathematica, Matlab,
+Objective-C, **Lua, R** (added in Phase 7 as the extensibility proof).
+
+**Correctness contract**: emitted code must be *grammatically valid* in each
+target (self-consistent, parseable). Runtime behavior is the matrix's
+responsibility; each test asserts the specific lowering decisions, and the
+C output is additionally compiled and executed with gcc as a smoke proof.
+
+## 2. Architecture
+
+```
+                         ┌──────────────────────────────────────┐
+ .esc source ──► Lexer ─►│ Parser (recursive descent + Pratt)   │
+                         │ src/features/lexer, parser           │
+                         └──────────────┬───────────────────────┘
+                                        │ typed IR (src/features/ir)
+                         ┌──────────────▼───────────────────────┐
+                         │ BaseEmitter (src/features/emitters/  │
+                         │   base/expr.ts)                      │
+                         │  - operator specs (form + precedence)│
+                         │  - precedence-driven parenthesization│
+                         │  - ident/funcIdent/member/index hooks│
+                         ├──────────────┬───────────────────────┤
+                         │ CBraceEmitter│ (brace+semicolon base)│
+                         └──────┬───────┴───────────┬───────────┘
+        ┌───────────────────────┼───────┬───────────┼──────────────────┐
+        ▼                       ▼       ▼           ▼                  ▼
+   tier1 backends          tier2 (C,C++,  tier3 (Haskell,Lisp,  phase7 (Lua, R)
+   (Py,JS,TS,Java,C#,      Rust,ObjC)     WL,Matlab,SQL)
+   Go,Dart,PHP,Swift)      shims/prototypes  paradigm lowering
+        └───────────────────────┴───────┴───────────┴──────────────────┘
+                                        │ EmittedFile[]
+                         ┌──────────────▼───────────────────────┐
+                         │ CLI (src/features/cli/main.ts)       │
+                         │ esc file.esc -t py,go,c --out dir    │
+                         └──────────────────────────────────────┘
+```
+
+### 2.1 Frontend
+- **Lexer** (`lexer/lexer.ts`): case-insensitive keywords, case-sensitive
+  identifiers, reserved `esc` prefix, comments (`--`, `#`, `(* *)`),
+  string escapes, line continuation, greedy punctuation.
+- **Parser** (`parser/parser.ts`): statements by keyword dispatch; Pratt
+  expression parser driven by MATRIX-OPERATORS §10 precedence; word
+  operators (`is greater than or equal to`, `to the power of`,
+  `starts with`, `or else`, `band`/`bxor`...); trailing `then` opens
+  blocks; implicit `main` from top-level statements.
+
+### 2.2 IR (`ir/nodes.ts`)
+Typed, target-agnostic AST. 9 statement kinds per statement list in
+MATRIX-CORE §3; 6 loop forms; 16 expression kinds; `bigint` integer
+literals for 64-bit fidelity. `ir/printer.ts` renders IR back to English
+(round-trip tested).
+
+### 2.3 Emitter framework
+- **BaseEmitter**: per-target operator table (`infix`/`method`/`call`
+  forms with optional `swap`), per-target unary table, precedence-driven
+  parenthesization (`emitExpr(e, minPrec)`), hooks: `ident`, `funcIdent`,
+  `memberAccess`, `indexForm`, `memberForm`, `methodCall`, custom binary/
+  unary lowerings, conditional-expression and coercion handlers, shim
+  preamble accumulation, `esc`-prefixed temporaries.
+- **CBraceEmitter**: shared brace-and-semicolon statement layer; config
+  object per backend (int/real/bool/string type names, declare form,
+  forEach/range/times heads, print, pow, divideForm, casts, ask, zero
+  values); `handlerSignature` hook for return-type placement.
+
+### 2.4 Backends (one module per target, `emitters/<target>/`)
+See `docs/MATRIX-*.md` for the authoritative per-target decisions.
+Highlights: C/ObjC printf-format inference via declaration tracking and a
+generated `esc_shim.h`; Rust Mutex globals; Java/C# wrapper classes;
+Haskell IORef/do-block lowering with read-hoisting and ExceptT break/
+continue; Lisp `loop` macro + `block`; Mathematica `Module`/`Do`;
+Matlab file-per-handler; SQL CTE-chain subset with structured errors;
+Lua goto-continue; R 1-based index shifting.
+
+### 2.5 Registry (`emitters/registry.ts`)
+`register(target, factory)` + `getEmitter(target)`. Adding a target =
+new backend module + one `register` line (demonstrated by Lua/R).
+
+## 3. CLI
+
+```
+npx tsx src/features/cli/main.ts <source.esc> [-t t1,t2,...] [--out dir] [--list] [--verbose]
+```
+
+Outputs to `<out>/<target>/<files>`; errors print `file:line:col` with a
+caret snippet and exit non-zero. Verified: `corpus/fib.esc -t python,go,c`
+produces working output (the C file compiles with gcc and prints the
+correct Fibonacci sequence).
+
+## 4. Requirements traceability
+
+| Requirement | Where |
+|---|---|
+| Every operator mapped 1:1 × 20 | `docs/MATRIX-OPERATORS.md`, backend `setOp` tables |
+| All type/data-type syntax | `docs/MATRIX-TYPES.md`, backend `typeOf`/zero/literals |
+| All loop constructs | `docs/MATRIX-LOOPS.md`, backend `emitStmt` repeat cases |
+| All function declarations | `docs/MATRIX-FUNCTIONS.md`, backend `handlerSignature` |
+| English-like grammar | `docs/MATRIX-CORE.md`, lexer + parser |
+| Grammar-valid output | conformance tests per backend; gcc compile+run smoke |
+| SQL subset contract | `docs/MATRIX-CORE.md` §7; `emitters/sql` |
+| Extensibility (Lua, R) | `tests/emitters/phase7.test.ts` |
+
+## 5. Test strategy
+
+- `tests/parser.test.ts` — lexer/parser + IR round-trip stability
+- `tests/emitters/python.test.ts` — framework exemplar: precedence,
+  parens, all loop forms, coercions
+- `tests/emitters/tier1.test.ts` — 9 C-family targets, matrix decisions
+- `tests/emitters/tier2.test.ts` — C/C++/Rust/ObjC: shims, prototypes,
+  Mutex globals, autoreleasepool, bracket syntax
+- `tests/emitters/tier3.test.ts` — paradigm backends
+- `tests/emitters/phase7.test.ts` — Lua/R extensibility proof
+- `tests/corpus.test.ts` — `corpus/*.esc` compiled across targets;
+  structured-error assertions for out-of-subset targets
+
+## 6. Known v1 gaps (parked)
+
+- Records/dictionaries: types render, literals/construction not wired
+- C/ObjC dynamic list/dict shims (types fail with precise errors today)
+- Matlab statement-splitting for conditional expressions & `or else`
+- Haskell conditional expressions in pure expression position
+- Dynamic (non-constant) loop steps on C-family
+- Handler values (first-class functions)
+- Tree-sitter output validation harness (planned; grammar-first testing
+  is currently via targeted conformance tests + gcc smoke)
+
+## 7. Toolchain
+
+Node ≥ 20, TypeScript strict, vitest, biome (lint+format), Taskfile.
+Commands: `npm run build|test|lint|format|typecheck`.

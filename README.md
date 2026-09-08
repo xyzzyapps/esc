@@ -160,3 +160,10 @@ javascript, and go re-imports IR-identically (tier A); unmodeled target
 constructs verbalize with flagged fidelity or structured errors (tier B).
 Plus v1.1: tree-sitter grammar harness, dictionary literals, C/OC shims.
 Known gaps are listed in SPEC.md §6 and TODO.md.
+
+## Credits
+
+- **AI credit: GLM-5.3-Flash** — GLM-5.3-Flash was the AI used to design and
+  build esc (language, architecture, all 20 backends, importers, and tests).
+- Grammar parsing for the validation harness and importers is powered by
+  [tree-sitter](https://tree-sitter.github.io/) grammars.

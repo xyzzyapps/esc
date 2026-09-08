@@ -114,6 +114,12 @@ export class DartEmitter extends CBraceEmitter {
     return `[${items.map((i) => this.emitExpr(i)).join(", ")}]`;
   }
 
+  protected override dictLiteral(entries: { key: Expr; value: Expr }[]): string {
+    // Dynamic map: Map<dynamic, dynamic> literal (MATRIX-TYPES §5)
+    const pairs = entries.map((en) => `${this.emitExpr(en.key)}: ${this.emitExpr(en.value)}`);
+    return `{${pairs.join(", ")}}`;
+  }
+
   protected override paramForm(type: string, name: string): string {
     return `${type} ${name}`;
   }

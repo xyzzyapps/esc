@@ -1,0 +1,5 @@
+--- main.lua
+local cfg = {["name"] = "Ada", ["year"] = 1815}
+print(cfg["name"])
+cfg["gap"] = 200
+print(cfg["gap"])

@@ -1,0 +1,12 @@
+--- main.go
+package main
+
+import (
+	"fmt"
+)
+func main() {
+	var cfg map[string]string = map[any]any{"name": "Ada", "year": 1815}
+	fmt.Println(cfg["name"])
+	cfg["gap"] = 200;
+	fmt.Println(cfg["gap"])
+}

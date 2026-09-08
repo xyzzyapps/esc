@@ -93,6 +93,14 @@ export class LispEmitter extends BaseEmitter {
     return `(list ${items.map((i) => this.emitExpr(i)).join(" ")})`;
   }
 
+  protected override dictLiteral(entries: { key: Expr; value: Expr }[]): string {
+    // hash-table shim: build in expression position with a let (MATRIX-TYPES §5)
+    const sets = entries
+      .map((en) => `(setf (gethash ${this.emitExpr(en.key)} h) ${this.emitExpr(en.value)})`)
+      .join(" ");
+    return `(let ((h (make-hash-table :test 'equal))) ${sets} h)`;
+  }
+
   protected override emitIfExpr(e: Expr & { kind: "IfExpr" }): string {
     return `(if ${this.emitExpr(e.cond)} ${this.emitExpr(e.then)} ${this.emitExpr(e.else)})`;
   }

@@ -14,7 +14,7 @@ func main() {
 	}
 	fmt.Println(best)
 	var i int64 = 0
-	while (!(i >= 5)) {
+	for !i >= 5 {
 		v = matrix[i];
 		if (v == 4) {
 			fmt.Println("found at")

@@ -60,7 +60,7 @@ smoke testing):
 ```bash
 npm install
 npm run build      # tsc
-npm test           # vitest (102 tests)
+npm test           # vitest (229 tests + tree-sitter grammar validation)
 npm run lint       # biome
 ```
 
@@ -72,9 +72,8 @@ npx tsx src/features/cli/main.ts <file.esc> -t <targets> [--out dir] [--list] [-
 npx tsx src/features/cli/main.ts corpus/demo.esc -t python,rust,lua --out out
 ```
 
-Targets with limited support (SQL: query/CTE subset only; C/ObjC: no
-dynamic lists in v1) fail with **structured compile-time errors** — never
-with invalid emitted code.
+Targets with limited support (SQL: query/CTE subset only) fail with
+**structured compile-time errors** — never with invalid emitted code.
 
 ## The language (quick reference)
 
@@ -112,6 +111,10 @@ on main
   put 2 ^ 10 into p                     -- real power
   put a band b into w                   -- bitwise: band bor bxor bnot
   put (if c then 1 else 2) into t       -- conditional expression
+
+  local cfg as dictionary of string to string = {"a": 1, "b": 2}
+  answer cfg["a"]                       -- dict read
+  put 9 into cfg["c"]                   -- dict index-put
 end main
 ```
 
@@ -136,7 +139,8 @@ src/features/emitters/   base/ + one module per target + registry
 src/features/cli/        esc command line
 src/shared/              logger, diagnostics
 corpus/                  test programs
-tests/                   unit + conformance + corpus tests
+scripts/                 golden generator, tree-sitter validation runner
+tests/                   unit + conformance + corpus + grammar tests
 docs/                    normative mapping matrices
 ```
 
@@ -148,5 +152,6 @@ no core changes. Lua and R were added exactly this way (see
 
 ## Status
 
-v0.1: 20 targets, 102 tests green, C/OC shims, matrix-driven, CLI working.
-Known gaps are listed in SPEC.md §6.
+v1.1: 20 targets, 229 tests green, C/OC list + C dict shims, dictionary
+literals across targets, tree-sitter grammar harness (parse-clean contract),
+72 golden snapshots, CLI working. Known gaps are listed in SPEC.md §6.

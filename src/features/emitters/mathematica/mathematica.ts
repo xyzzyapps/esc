@@ -76,6 +76,10 @@ export class MathematicaEmitter extends BaseEmitter {
     return `{${items.map((i) => this.emitExpr(i)).join(", ")}}`;
   }
 
+  protected override dictLiteral(entries: { key: Expr; value: Expr }[]): string {
+    return `<|${entries.map((en) => `${this.emitExpr(en.key)} -> ${this.emitExpr(en.value)}`).join(", ")}|>`;
+  }
+
   protected override emitIfExpr(e: Expr & { kind: "IfExpr" }): string {
     return `If[${this.emitExpr(e.cond)}, ${this.emitExpr(e.then)}, ${this.emitExpr(e.else)}]`;
   }

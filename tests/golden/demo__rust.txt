@@ -11,7 +11,7 @@ fn esc_ask(prompt: &str) -> String {
 
 static counter: std::sync::Mutex<i64> = std::sync::Mutex::new(0);
 
-i64 sumTo(i64 n) {
+fn sumTo(n: i64) -> i64 {
     let mut total: i64 = 0;
     while (total < n) {
         total += 1;

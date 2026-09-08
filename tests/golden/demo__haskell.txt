@@ -26,54 +26,54 @@ sumTo n = do
   pure (readIORef total)
 
 main :: IO ()
-  main = do
-    writeIORef who (esc_ask ("your name? "))
-    escT3 <- readIORef who
-    print ("hello, " <> escT3)
-    void $ runExceptT $ forM_ [(1)..(10)] $ \i -> do
-      r <- runExceptT $ lift $ do
-        if i `rem` 2 == 0
-          then do
-            throwE 1
-          else do
-            pure ()
-        modifyIORef' counter (+ i)
-      case r of
-        Left 1 -> pure ()
-        Left 2 -> throwE ()
-        Right () -> pure ()
-    escT4 <- readIORef counter
-    print (escT4)
-    xs <- newIORef ([1, 2, 3])
-    forM_ (readIORef xs) $ \x -> do
-      writeIORef xf (realToFrac (x))
-      modifyIORef' xf (* 2)
-      escT5 <- readIORef xf
-      print (escT5)
-    s <- newIORef ("abc")
-    escT6 <- readIORef s
-    if isInfixOf("b", escT6)
-      then do
-        print ("has b")
-      escT7 <- readIORef s
-      else if isPrefixOf("z", escT7)
-      then do
-        print ("starts z")
-      else do
-        print ("nothing")
-    writeIORef p (2 ** 10)
-    writeIORef q (7 `quot` 2)
-    writeIORef r (7 `rem` 2)
-    escT8 <- readIORef p
-    print (escT8)
-    escT9 <- readIORef q
-    print (escT9)
-    escT10 <- readIORef r
-    print (escT10)
-    replicateM_ (3) $ \_ -> do
-      modifyIORef' counter (+ 1)
-    escT11 <- readIORef counter
-    print (escT11)
+main = do
+  writeIORef who (esc_ask ("your name? "))
+  escT3 <- readIORef who
+  print ("hello, " <> escT3)
+  void $ runExceptT $ forM_ [(1)..(10)] $ \i -> do
+    r <- runExceptT $ lift $ do
+      if i `rem` 2 == 0
+        then do
+          throwE 1
+        else do
+          pure ()
+      modifyIORef' counter (+ i)
+    case r of
+      Left 1 -> pure ()
+      Left 2 -> throwE ()
+      Right () -> pure ()
+  escT4 <- readIORef counter
+  print (escT4)
+  xs <- newIORef ([1, 2, 3])
+  forM_ (readIORef xs) $ \x -> do
+    writeIORef xf (realToFrac (x))
+    modifyIORef' xf (* 2)
+    escT5 <- readIORef xf
+    print (escT5)
+  s <- newIORef ("abc")
+  escT6 <- readIORef s
+  if isInfixOf("b", escT6)
+    then do
+      print ("has b")
+    escT7 <- readIORef s
+    else if isPrefixOf("z", escT7)
+    then do
+      print ("starts z")
+    else do
+      print ("nothing")
+  writeIORef p (2 ** 10)
+  writeIORef q (7 `quot` 2)
+  writeIORef r (7 `rem` 2)
+  escT8 <- readIORef p
+  print (escT8)
+  escT9 <- readIORef q
+  print (escT9)
+  escT10 <- readIORef r
+  print (escT10)
+  replicateM_ (3) $ \_ -> do
+    modifyIORef' counter (+ 1)
+  escT11 <- readIORef counter
+  print (escT11)
 
 esc_ask :: String -> IO String
 esc_ask p = do

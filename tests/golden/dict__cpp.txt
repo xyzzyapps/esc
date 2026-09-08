@@ -1,0 +1,15 @@
+--- main.cpp
+#include <any>
+#include <cmath>
+#include <cstdint>
+#include <iostream>
+#include <string>
+#include <vector>
+
+int main() {
+    std::unordered_map<std::string, std::string> cfg{{"name", "Ada"}, {"year", std::to_string(1815)}};
+    std::cout << cfg["name"] << std::endl;
+    cfg["gap"] = 200;
+    std::cout << cfg["gap"] << std::endl;
+    return 0;
+}

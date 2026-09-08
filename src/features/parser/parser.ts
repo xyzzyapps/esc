@@ -804,6 +804,26 @@ export class Parser {
           this.expect("Punct", "']'");
           return { kind: "ListLit", items, pos: t.pos };
         }
+        if (t.text === "{") {
+          // dict literal: { key: value, ... } (MATRIX-TYPES §5)
+          this.next();
+          const entries: { key: Expr; value: Expr }[] = [];
+          if (!this.at("Punct", "}")) {
+            do {
+              const key = this.parseExpr();
+              this.expect("Punct", "':'");
+              const value = this.parseExpr();
+              entries.push({ key, value });
+              if (this.at("Punct", ",")) {
+                this.next();
+                continue;
+              }
+              break;
+            } while (true);
+          }
+          this.expect("Punct", "'}'");
+          return { kind: "DictLit", entries, pos: t.pos };
+        }
         throw new CompileError(`unexpected '${t.text}'`, t.pos);
       case "NL":
         throw new CompileError("expression ends unexpectedly", t.pos);

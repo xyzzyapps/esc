@@ -55,6 +55,12 @@ export class REmitter extends BaseEmitter {
     return `c(${items.map((i) => this.emitExpr(i)).join(", ")})`;
   }
 
+  protected override dictLiteral(entries: { key: Expr; value: Expr }[]): string {
+    // named list: list("a" = 1, "b" = 2) (MATRIX-TYPES §5)
+    const pairs = entries.map((en) => `${this.emitExpr(en.key)} = ${this.emitExpr(en.value)}`);
+    return `list(${pairs.join(", ")})`;
+  }
+
   /** R is 1-based: explicit +1 shift on every index (MATRIX-CORE §4 n.1). */
   protected override indexForm(base: string, index: string): string {
     return `${base}[(${index}) + 1]`;

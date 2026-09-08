@@ -144,8 +144,66 @@ export class CppEmitter extends CBraceEmitter {
     return `std::vector<std::any>{${items.map((i) => this.emitExpr(i)).join(", ")}}`;
   }
 
+  protected override dictLiteral(entries: { key: Expr; value: Expr }[]): string {
+    // initializer-list construction of unordered_map; string keys only
+    // (MATRIX-TYPES §5 n.6). Value type is inferred so the literal matches
+    // annotated `dictionary of string to T` declarations.
+    for (const en of entries) {
+      if (en.key.kind !== "StrLit") {
+        this.fail("unordered_map keys must be string literals for C++", en.key.pos);
+      }
+    }
+    const kind = this.literalValueKind(entries.map((en) => en.value));
+    const V =
+      kind === "string"
+        ? "std::string"
+        : kind === "real"
+          ? "double"
+          : kind === "integer"
+            ? "long long"
+            : "std::any";
+    const pairs = entries.map((en) => `{${this.emitExpr(en.key)}, ${this.emitExpr(en.value)}}`);
+    return `std::unordered_map<std::string, ${V}>{${pairs.join(", ")}}`;
+  }
+
+  private literalValueKind(values: Expr[]): "string" | "real" | "integer" | null {
+    if (values.length === 0) return null;
+    const kindOf = (e: Expr): string | null => {
+      if (e.kind === "StrLit") return "string";
+      if (e.kind === "IntLit") return "integer";
+      if (e.kind === "RealLit") return "real";
+      return null;
+    };
+    const first = values[0] ? kindOf(values[0]) : null;
+    if (first && values.every((v) => kindOf(v) === first))
+      return first as "string" | "real" | "integer";
+    return null;
+  }
+
   protected override emitStmt(s: Stmt, w: CodeWriter): void {
     if (s.kind === "LocalDecl" && s.type) this.typeEnv.set(s.name, s.type);
+    if (s.kind === "LocalDecl" && s.type?.kind === "dictionary" && s.init?.kind === "DictLit") {
+      // annotated dict literal: build the declared unordered_map directly,
+      // coercing values to the declared value type where unambiguous
+      const V = s.type.value;
+      const coerce = (en: { key: Expr; value: Expr }): string => {
+        const text = this.emitExpr(en.value);
+        if (
+          V.kind === "scalar" &&
+          V.name === "string" &&
+          (en.value.kind === "IntLit" || en.value.kind === "RealLit")
+        )
+          return `std::to_string(${text})`;
+        if (V.kind === "scalar" && V.name === "string" && en.value.kind === "BoolLit")
+          return `std::string(${text} ? "true" : "false")`;
+        return text;
+      };
+      const pairs = s.init.entries
+        .map((en) => `{${this.emitExpr(en.key)}, ${coerce(en)}}`)
+        .join(", ");
+      w.line(`${this.cppType(s.type)} ${this.ident(s.name)}{${pairs}};`);
+      return;
+    }
     super.emitStmt(s, w);
   }
 

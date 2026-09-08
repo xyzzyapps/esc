@@ -24,6 +24,7 @@ export class HaskellEmitter extends BaseEmitter {
 
   private imports = new Set<string>();
   private plainVars = new Set<string>(); // loop variables are plain bindings
+  private typeEnv = new Map<string, EscType>(); // declared types for dict/list reads
   private rawMode = false;
   private letLoopCount = 0;
 
@@ -66,6 +67,28 @@ export class HaskellEmitter extends BaseEmitter {
 
   protected override listLiteral(items: Expr[]): string {
     return `[${items.map((i) => this.emitExpr(i)).join(", ")}]`;
+  }
+
+  protected override dictLiteral(entries: { key: Expr; value: Expr }[]): string {
+    // Data.Map (MATRIX-TYPES §5); qualified import added at render time
+    this.imports.add("map");
+    const pairs = entries.map((en) => `(${this.emitExpr(en.key)}, ${this.emitExpr(en.value)})`);
+    return `Map.fromList [${pairs.join(", ")}]`;
+  }
+
+  protected override indexRead(e: Expr & { kind: "Index" }): string {
+    if (e.base.kind === "Ident") {
+      const t = this.typeEnv.get(e.base.name);
+      if (t?.kind === "dictionary") {
+        this.imports.add("map");
+        const zero = t.value.kind === "scalar" && t.value.name === "string" ? '""' : "0";
+        return `Map.findWithDefault (${zero}) (${this.emitExpr(e.index)}) (${this.emitExpr(e.base, 0)})`;
+      }
+      if (t?.kind === "list") {
+        return `(${this.emitExpr(e.base, 0)} !! (${this.emitExpr(e.index)}))`;
+      }
+    }
+    return this.indexForm(this.emitExpr(e.base, 0), this.emitExpr(e.index));
   }
 
   protected override emitBinaryOpCustom(op: BinaryOp, left: Expr, right: Expr): string | null {
@@ -172,6 +195,9 @@ export class HaskellEmitter extends BaseEmitter {
       if (x.kind === "Ident" && !this.plainVars.has(x.name)) {
         const temp = this.freshTemp("T");
         binds.push(`${temp} <- readIORef ${x.name}`);
+        // carry the declared type so dict/list reads resolve on the temp
+        const t = this.typeEnv.get(x.name);
+        if (t) this.typeEnv.set(temp, t);
         return { kind: "Ident", name: temp, pos: x.pos };
       }
       if (x.kind === "Binary") return { ...x, left: walk(x.left), right: walk(x.right) };
@@ -253,6 +279,7 @@ export class HaskellEmitter extends BaseEmitter {
         w.line("throwE 1");
         break;
       case "LocalDecl": {
+        if (s.type) this.typeEnv.set(s.name, s.type);
         const init = s.init
           ? this.emitHoisted(s.init, w)
           : this.zeroValue(s.type ?? { kind: "scalar", name: "missing" });
@@ -473,10 +500,11 @@ export class HaskellEmitter extends BaseEmitter {
       w.blank();
     }
     if (main) {
-      w.open("main :: IO ()");
+      // `main = do` must start at column 0 or GHC layout treats it as a
+      // continuation of the signature line (MATRIX-CORE §3).
+      w.line("main :: IO ()");
       w.open("main = do");
       this.emitBody(main.body, w);
-      w.close();
       w.close();
     }
 
@@ -486,6 +514,7 @@ export class HaskellEmitter extends BaseEmitter {
       imports.push("import Control.Monad (forM_, forever, replicateM_, void)");
     if (this.imports.has("except"))
       imports.push("import Control.Monad.Trans.Class (lift)", "import Control.Monad.Trans.Except");
+    if (this.imports.has("map")) imports.push("import qualified Data.Map as Map");
     if (this.imports.has("unsafe")) imports.push("import System.IO.Unsafe (unsafePerformIO)");
     if (this.imports.has("ask")) {
       content += "\nesc_ask :: String -> IO String\nesc_ask p = do\n  putStr p\n  getLine\n";

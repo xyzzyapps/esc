@@ -110,6 +110,12 @@ export class TypeScriptEmitter extends CBraceEmitter {
     return `[${items.map((i) => this.emitExpr(i)).join(", ")}]`; // native JS arrays
   }
 
+  protected override dictLiteral(entries: { key: Expr; value: Expr }[]): string {
+    // Map keeps non-string keys and iteration order (MATRIX-TYPES §5)
+    const pairs = entries.map((en) => `[${this.emitExpr(en.key)}, ${this.emitExpr(en.value)}]`);
+    return `new Map([${pairs.join(", ")}])`;
+  }
+
   protected override paramForm(type: string, name: string): string {
     return `${name}: ${type}`;
   }

@@ -77,6 +77,18 @@ export class MatlabEmitter extends BaseEmitter {
     return numeric ? `[${inner}]` : `{${inner}}`;
   }
 
+  protected override dictLiteral(entries: { key: Expr; value: Expr }[]): string {
+    // containers.Map keys must be char rows (MATRIX-TYPES §5)
+    for (const en of entries) {
+      if (en.key.kind !== "StrLit") {
+        this.fail("containers.Map keys must be string literals for Matlab", en.key.pos);
+      }
+    }
+    const keys = entries.map((en) => this.emitExpr(en.key)).join(", ");
+    const vals = entries.map((en) => this.emitExpr(en.value)).join(", ");
+    return `containers.Map({${keys}}, {${vals}})`;
+  }
+
   protected override emitIfExpr(_e: Expr & { kind: "IfExpr" }): string {
     // Unreachable on the happy path: statements hoist conditionals via
     // hoistConditionals before rendering (MATRIX-OPERATORS §7).

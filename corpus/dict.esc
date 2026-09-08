@@ -1,0 +1,7 @@
+-- dict.esc: dictionary literals, reads, and index-put (MATRIX-TYPES §5).
+on main
+  local cfg as dictionary of string to string = {"name": "Ada", "year": 1815}
+  answer cfg["name"]
+  put 200 into cfg["gap"]
+  answer cfg["gap"]
+end main

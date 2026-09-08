@@ -108,6 +108,12 @@ export class CSharpEmitter extends CBraceEmitter {
     return `new List<object> { ${items.map((i) => this.emitExpr(i)).join(", ")} }`;
   }
 
+  protected override dictLiteral(entries: { key: Expr; value: Expr }[]): string {
+    // object/object + indexer initializer keeps mixed keys/values legal (MATRIX-TYPES §5)
+    const pairs = entries.map((en) => `[${this.emitExpr(en.key)}] = ${this.emitExpr(en.value)}`);
+    return `new Dictionary<object, object> { ${pairs.join(", ")} }`;
+  }
+
   protected override handlerSignature(h: Program["handlers"][number], params: string): string {
     const ret = h.returns ? this.config.typeOf(h.returns) : "void";
     return `public static ${ret} ${h.name}(${params})`;

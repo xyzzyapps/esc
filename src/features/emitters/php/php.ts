@@ -123,6 +123,12 @@ export class PhpEmitter extends CBraceEmitter {
     return `[${items.map((i) => this.emitExpr(i)).join(", ")}]`;
   }
 
+  protected override dictLiteral(entries: { key: Expr; value: Expr }[]): string {
+    // PHP arrays are ordered dictionaries (MATRIX-TYPES §5)
+    const pairs = entries.map((en) => `${this.emitExpr(en.key)} => ${this.emitExpr(en.value)}`);
+    return `[${pairs.join(", ")}]`;
+  }
+
   protected override paramForm(type: string, name: string): string {
     return `${type} ${this.ident(name)}`;
   }

@@ -19,7 +19,7 @@ var counter int64 = 0
 
 func sumTo(n int64) int64 {
 	var total int64 = 0
-	while (total < n) {
+	for total < n {
 		total += 1;
 	}
 	return total;
@@ -59,7 +59,7 @@ func main() {
 		counter += 1;
 	}
 	fmt.Println(counter)
-	while (!(counter > 100)) {
+	for !counter > 100 {
 		break;
 	}
 }

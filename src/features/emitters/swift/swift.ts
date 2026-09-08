@@ -121,6 +121,12 @@ export class SwiftEmitter extends CBraceEmitter {
     return `[${items.map((i) => this.emitExpr(i)).join(", ")}]`; // Swift array literal
   }
 
+  protected override dictLiteral(entries: { key: Expr; value: Expr }[]): string {
+    // Swift dictionary literal collides with esc list syntax; fine at emit (MATRIX-TYPES §5)
+    const pairs = entries.map((en) => `${this.emitExpr(en.key)}: ${this.emitExpr(en.value)}`);
+    return `[${pairs.join(", ")}]`;
+  }
+
   protected override paramForm(type: string, name: string): string {
     return `${name}: ${type}`;
   }

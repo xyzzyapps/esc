@@ -35,6 +35,8 @@ export function printExpr(e: Expr): string {
       return `if ${printExpr(e.cond)} then ${printExpr(e.then)} else ${printExpr(e.else)}`;
     case "ListLit":
       return `[${e.items.map(printExpr).join(", ")}]`;
+    case "DictLit":
+      return `{${e.entries.map((en) => `${printExpr(en.key)}: ${printExpr(en.value)}`).join(", ")}}`;
     case "RecordLit":
       return `make record ${e.fields.map((f) => `${f.name} ${printExpr(f.value)}`).join(", ")}`;
     case "Coerce":

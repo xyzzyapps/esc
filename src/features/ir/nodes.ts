@@ -91,6 +91,7 @@ export type Expr =
   | (Pos & { kind: "Member"; obj: Expr; name: string })
   | (Pos & { kind: "IfExpr"; cond: Expr; then: Expr; else: Expr })
   | (Pos & { kind: "ListLit"; items: Expr[] })
+  | (Pos & { kind: "DictLit"; entries: { key: Expr; value: Expr }[] })
   | (Pos & { kind: "RecordLit"; fields: { name: string; value: Expr }[] })
   | (Pos & { kind: "Coerce"; expr: Expr; to: EscType })
   | (Pos & { kind: "AskExpr"; prompt: Expr });

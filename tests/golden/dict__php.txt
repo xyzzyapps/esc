@@ -1,0 +1,7 @@
+--- main.php
+<?php
+
+$cfg = ["name" => "Ada", "year" => 1815];
+echo $cfg["name"], PHP_EOL;
+$cfg["gap"] = 200;
+echo $cfg["gap"], PHP_EOL;

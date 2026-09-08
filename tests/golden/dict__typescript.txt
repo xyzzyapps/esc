@@ -1,0 +1,5 @@
+--- main.ts
+let cfg: Map<string, string> = new Map([["name", "Ada"], ["year", 1815]]);
+console.log(cfg["name"]);
+cfg["gap"] = 200;
+console.log(cfg["gap"]);

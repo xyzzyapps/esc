@@ -1,0 +1,5 @@
+--- main.js
+let cfg = new Map([["name", "Ada"], ["year", 1815]]);
+console.log(cfg["name"]);
+cfg["gap"] = 200;
+console.log(cfg["gap"]);

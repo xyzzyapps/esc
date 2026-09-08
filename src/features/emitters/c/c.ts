@@ -92,11 +92,7 @@ export class CEmitter extends CBraceEmitter {
       case "list":
         return `${this.cListType(t).replace(/\*$/, "")}_new()`;
       case "dictionary":
-        this.fail("dictionary types require the esc dict shim; not yet wired for C", {
-          line: 0,
-          column: 0,
-        });
-        break;
+        return "EscDict_new()";
       case "optional":
         return "NULL";
       case "record":
@@ -131,10 +127,18 @@ export class CEmitter extends CBraceEmitter {
       case "list":
         return this.cListType(t);
       case "dictionary":
-        return this.fail("dictionary types require the esc dict shim; not yet wired for C", {
-          line: 0,
-          column: 0,
-        });
+        // string→string EscDict shim (MATRIX-TYPES §5)
+        if (
+          t.key.kind === "scalar" &&
+          t.key.name === "string" &&
+          t.value.kind === "scalar" &&
+          t.value.name === "string"
+        )
+          return "EscDict*";
+        return this.fail(
+          "C dictionaries are string-to-string in v1; annotate 'dictionary of string to string'",
+          { line: 0, column: 0 },
+        );
       case "optional":
         return `${this.cType(t.of)}*`;
       case "record":
@@ -149,6 +153,50 @@ export class CEmitter extends CBraceEmitter {
     if (s.kind === "RepeatRange") this.typeEnv.set(s.varName, { kind: "scalar", name: "integer" });
     if (s.kind === "RepeatIn") {
       this.emitListForEach(s, w);
+      return;
+    }
+    if (
+      (s.kind === "Put" || s.kind === "Assign") &&
+      s.target.kind === "Ident" &&
+      s.value.kind === "Index"
+    ) {
+      // v gets the element type of the indexed list
+      if (s.value.base.kind === "Ident") {
+        const lt = this.typeEnv.get(s.value.base.name);
+        const elem = lt ? this.cScalarOf(lt) : null;
+        if (elem && !this.typeEnv.has(s.target.name)) {
+          this.typeEnv.set(s.target.name, { kind: "scalar", name: elem });
+        }
+      }
+    }
+    if (
+      (s.kind === "Put" || s.kind === "Assign") &&
+      s.target.kind === "Index" &&
+      s.target.base.kind === "Ident"
+    ) {
+      const bt = this.typeEnv.get(s.target.base.name);
+      if (bt?.kind === "dictionary") {
+        // put v into d["k"] → EscDict_put
+        const key = this.cKeyStr(s.target.index);
+        const val = this.cToStr(s.value);
+        w.line(`EscDict_put(${s.target.base.name}, ${key}, ${val});`);
+        return;
+      }
+    }
+    if (
+      s.kind === "Put" &&
+      s.mode === "into" &&
+      s.target.kind === "Ident" &&
+      !this.typeEnv.has(s.target.name) &&
+      s.value.kind === "DictLit"
+    ) {
+      // first put of a dict literal declares an EscDict
+      this.typeEnv.set(s.target.name, {
+        kind: "dictionary",
+        key: { kind: "scalar", name: "string" },
+        value: { kind: "scalar", name: "string" },
+      });
+      w.line(`EscDict* ${s.target.name} = ${this.emitExpr(s.value, 0)};`);
       return;
     }
     if (s.kind === "Put" && s.target.kind === "Ident") {
@@ -241,6 +289,10 @@ export class CEmitter extends CBraceEmitter {
     if (e.kind === "BoolLit") return "%d";
     if (e.kind === "Binary" && e.op === "concat") return "%s"; // concat is string-typed by construction
     if (e.kind === "IfExpr") return this.formatFor(e.then);
+    if (e.kind === "Index" && e.base.kind === "Ident") {
+      const t = this.typeEnv.get(e.base.name);
+      if (t?.kind === "dictionary") return "%s"; // EscDict reads are strings
+    }
     if (e.kind === "Call") {
       const t = this.handlerReturns.get(e.name);
       if (t?.kind === "scalar") {
@@ -365,6 +417,9 @@ export class CEmitter extends CBraceEmitter {
       if (lt?.kind === "list") {
         return `(${e.base.name})->items[${this.emitExpr(e.index)}]`;
       }
+      if (lt?.kind === "dictionary") {
+        return `EscDict_get(${e.base.name}, ${this.cKeyStr(e.index)})`;
+      }
     }
     return this.indexForm(this.emitExpr(e.base, PRIMARY), this.emitExpr(e.index));
   }
@@ -390,6 +445,42 @@ export class CEmitter extends CBraceEmitter {
           ? "EscRealList_lit"
           : "EscStrList_lit";
     return `${lit}(${items.length}, ${rendered.join(", ")})`;
+  }
+
+  /** Stringify a dict entry value for the string→string EscDict shim. */
+  private cToStr(e: Expr): string {
+    if (e.kind === "StrLit") return this.emitExpr(e);
+    if (e.kind === "IntLit") return `esc_int_to_str(${this.emitExpr(e)})`;
+    if (e.kind === "RealLit") return `esc_real_to_str(${this.emitExpr(e)})`;
+    if (e.kind === "BoolLit") return `((${this.emitExpr(e)}) ? "true" : "false")`;
+    if (e.kind === "Ident") {
+      const t = this.typeEnv.get(e.name);
+      if (t?.kind === "scalar") {
+        if (t.name === "integer") return `esc_int_to_str(${this.emitExpr(e)})`;
+        if (t.name === "real") return `esc_real_to_str(${this.emitExpr(e)})`;
+        if (t.name === "string") return this.emitExpr(e);
+        if (t.name === "boolean") return `((${this.emitExpr(e)}) ? "true" : "false")`;
+      }
+    }
+    return this.fail(
+      "cannot convert dict entry to string in C; use string/integer/real/boolean values",
+      e.pos,
+    );
+  }
+
+  private cKeyStr(e: Expr): string {
+    if (e.kind === "StrLit") return this.emitExpr(e);
+    if (e.kind === "Ident") {
+      const t = this.typeEnv.get(e.name);
+      if (t?.kind === "scalar" && t.name === "string") return this.emitExpr(e);
+    }
+    return this.fail("dict keys must be strings in C", e.pos);
+  }
+
+  protected override dictLiteral(entries: { key: Expr; value: Expr }[]): string {
+    // EscDict string→string shim (MATRIX-TYPES §5)
+    const flat = entries.flatMap((en) => [this.cKeyStr(en.key), this.cToStr(en.value)]);
+    return `EscDict_lit(${entries.length}, ${flat.join(", ")})`;
   }
 
   emit(program: Program, options?: EmitOptions): EmittedFile[] {

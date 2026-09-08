@@ -3,18 +3,21 @@
  * golden test. Run: npx tsx scripts/gen-goldens.ts
  */
 import { mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
 import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { getEmitter, registeredTargets } from "../src/features/emitters/registry.js";
 import { parseProgram } from "../src/features/parser/parser.js";
 
-const CORPUS = ["corpus/demo.esc", "corpus/fib.esc", "corpus/control.esc"];
+const CORPUS = ["corpus/demo.esc", "corpus/fib.esc", "corpus/control.esc", "corpus/dict.esc"];
 const TARGETS = registeredTargets();
 
 mkdirSync("tests/golden", { recursive: true });
 let count = 0;
 for (const corpus of CORPUS) {
-  const stem = corpus.split("/").pop()!.replace(/\.esc$/, "");
+  const stem = corpus
+    .split("/")
+    .pop()!
+    .replace(/\.esc$/, "");
   for (const target of TARGETS) {
     try {
       const files = getEmitter(target).emit(parseProgram(readFileSync(corpus, "utf8")));

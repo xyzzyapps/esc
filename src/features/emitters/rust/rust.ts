@@ -144,6 +144,12 @@ export class RustEmitter extends CBraceEmitter {
     return `vec![${items.map((i) => this.emitExpr(i)).join(", ")}]`;
   }
 
+  protected override dictLiteral(entries: { key: Expr; value: Expr }[]): string {
+    // HashMap::from of (k, v) tuples (MATRIX-TYPES §5)
+    const pairs = entries.map((en) => `(${this.emitExpr(en.key)}, ${this.emitExpr(en.value)})`);
+    return `std::collections::HashMap::from([${pairs.join(", ")}])`;
+  }
+
   protected override emitStmt(s: Stmt, w: CodeWriter): void {
     if (s.kind === "LocalDecl" && s.type) this.typeEnv.set(s.name, s.type);
     super.emitStmt(s, w);
@@ -155,6 +161,19 @@ export class RustEmitter extends CBraceEmitter {
     this.typeEnv.clear();
     for (const g of this.globals)
       this.typeEnv.set(g.name, g.type ?? { kind: "scalar", name: "missing" });
+  }
+
+  protected override paramForm(type: string, name: string): string {
+    return `${name}: ${type}`;
+  }
+
+  protected override handlerSignature(h: Program["handlers"][number], params: string): string {
+    const ret = h.returns ? ` -> ${this.config.typeOf(h.returns)}` : "";
+    return `fn ${h.name}(${params})${ret}`;
+  }
+
+  protected override voidTypeName(): string {
+    return "()";
   }
 
   emit(program: Program, options?: EmitOptions): EmittedFile[] {

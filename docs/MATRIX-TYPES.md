@@ -71,7 +71,7 @@ annotation: `local count as integer`, `local names as list of string`,
 | boolean false | `false` | `false` | `False` | `False` | `false` | `false` | `false` | `0` | `false` | `false` | `false` | `false` | `false` | `false` | `nil` | `False` | `false` | `NO` |
 | string `"hi\n"` | `"hi\n"` | `"hi\n"` | `"hi\n"` | `"hi\n"` | `"hi\n"` | `"hi\n"` | `"hi\n"` | `'hi' || chr(10)` ² | `"hi\n"` | `"hi\n"` | `"hi\n"` | `"hi\n"` | `"hi\n"` | `"hi\n"` | `"hi\n"` | `"hi\n"` | `"hi" + newline` | `@"hi\n"` |
 | list `[1, 2, 3]` | shim `esc_list(3, ...)` | `{1, 2, 3}` | `[1, 2, 3]` | `[1, 2, 3]` | `[1, 2, 3]` | `List.of(1L, 2L, 3L)` | `vec![1, 2, 3]` | error | `[1, 2, 3]` | `new List<long>{1,2,3}` ³ | `[1, 2, 3]` | `[]int64{1, 2, 3}` | `[1, 2, 3]` | `[1, 2, 3]` | `'(1 2 3)` ⁴ | `{1, 2, 3}` | `{1; 2; 3}` ⁵ | `@[@1, @2, @3]` |
-| dict `{"a": 1}` | shim | `{{"a", 1}, ...}` ⁶ | `{"a": 1}` | `Map.fromList [("a",1)]` | `["a" => 1]` | `Map.of("a", 1L)` | `HashMap::from([("a",1)])` | error | `new Map([["a",1]])` | `new Dictionary<string,long>{["a"]=1}` | `["a": 1]` | `map[string]int64{"a": 1}` | `{"a": 1}` | `{ "a": 1 }` | shim `make-hash-table` | `<|"a" -> 1|>` | `containers.Map({'a'},{1})` | `@{@"a": @1}` |
+| dict `{"a": 1}` | shim `EscDict_lit(1, "a", "1")` ⁷ | `std::unordered_map<std::string, V>{{"a", 1}}` ⁶ | `{"a": 1}` | `Map.fromList [("a",1)]` | `["a" => 1]` | `Map.of("a", 1)` | `HashMap::from([("a",1)])` | error | `new Map([["a",1]])` | `new Dictionary<object, object>{["a"]=1}` | `["a": 1]` | `map[any]any{"a": 1}` | `{"a": 1}` | `{ "a": 1 }` | shim `make-hash-table` | `<|"a" -> 1|>` | `containers.Map({'a'},{1})` | `@{"a": @1}` |
 
 1. WL: `1*^3` = 1×10³. Plain `1e3` in WL is symbol multiplication; the
    WL backend MUST translate exponent literals.
@@ -83,7 +83,14 @@ annotation: `local count as integer`, `local names as list of string`,
 5. Matlab column cell `{1; 2; 3}` preserves 1-based ordered semantics;
    numeric homogeneous lists use `[1, 2, 3]`.
 6. C++ dict literals are emitted as initializer-list construction of the
-   `unordered_map`.
+   declared/annotated `unordered_map`; the value type is inferred from the
+   entries (`std::string` / `long long` / `double` / `std::any`) and numeric
+   values are coerced with `std::to_string` when the declared value type is
+   string. Keys must be string literals.
+7. C dict shim is string→string (EscDict in `esc_shim.h`): keys must be
+   strings; integer/real/boolean values are stringified at runtime with
+   `esc_int_to_str` / `esc_real_to_str` / ternary. Typed dict values land
+   with the type checker.
 
 ## 5. Variable declaration syntax
 

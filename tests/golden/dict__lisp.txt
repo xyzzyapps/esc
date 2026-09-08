@@ -1,0 +1,17 @@
+--- main.lisp
+;; esc runtime shims (generated)
+(defun esc-trunc (a b) (truncate (/ a b)))
+(defun esc-concat (a b) (concatenate 'string a b))
+(defun esc-contains (s sub) (and (search sub s) t))
+(defun esc-not-equalp (a b) (not (equalp a b)))
+(defun esc-shl (a n) (ash a n))
+(defun esc-shr (a n) (ash a (- n)))
+(defun esc-starts-with (s prefix) (and (>= (length s) (length prefix)) (string= s prefix :end1 (length prefix))))
+(defun esc-ends-with (s suffix) (and (>= (length s) (length suffix)) (string= s suffix :start1 (- (length s) (length suffix)))))
+
+(progn
+  (setf cfg (let ((h (make-hash-table :test 'equal))) (setf (gethash "name" h) "Ada") (setf (gethash "year" h) 1815) h))
+  (format t "~&~a~%" cfg["name"])
+  (setf cfg["gap"] 200)
+  (format t "~&~a~%" cfg["gap"])
+)

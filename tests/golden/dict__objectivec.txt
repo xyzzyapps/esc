@@ -1,0 +1,12 @@
+--- main.m
+#import <Foundation/Foundation.h>
+
+int main(void) {
+    @autoreleasepool {
+        NSArray* cfg = @{@"name": @"Ada", @"year": @(1815)};
+        NSLog(@"%@", cfg[@"name"]);
+        cfg[@"gap"] = 200;
+        NSLog(@"%@", cfg[@"gap"]);
+        return 0;
+    }
+}

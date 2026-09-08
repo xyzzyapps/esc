@@ -184,6 +184,10 @@ export class ObjectiveCEmitter extends CBraceEmitter {
     if (e.kind === "BoolLit") return "%d";
     if (e.kind === "Binary" && e.op === "concat") return "%@";
     if (e.kind === "IfExpr") return this.formatFor(e.then);
+    if (e.kind === "Index" && e.base.kind === "Ident") {
+      const t = this.typeEnv.get(e.base.name);
+      if (t?.kind === "dictionary") return "%@"; // dict reads are objects
+    }
     if (e.kind === "Call") {
       const t = this.handlerReturns.get(e.name);
       if (t?.kind === "scalar") {
@@ -253,6 +257,20 @@ export class ObjectiveCEmitter extends CBraceEmitter {
       line: 0,
       column: 0,
     });
+  }
+
+  protected override dictLiteral(entries: { key: Expr; value: Expr }[]): string {
+    // @{ key: value } with boxed scalars; keys must be strings (MATRIX-TYPES §5)
+    const pairs = entries.map((en) => {
+      if (en.key.kind !== "StrLit") {
+        this.fail("NSDictionary keys must be string literals for ObjC", en.key.pos);
+      }
+      const key = this.emitExpr(en.key);
+      const val =
+        en.value.kind === "StrLit" ? this.emitExpr(en.value) : `@(${this.emitExpr(en.value)})`;
+      return `${key}: ${val}`;
+    });
+    return `@{${pairs.join(", ")}}`;
   }
 
   emit(program: Program, options?: EmitOptions): EmittedFile[] {

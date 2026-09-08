@@ -1,0 +1,7 @@
+--- main.dart
+void main() {
+  Map<String, String> cfg = {"name": "Ada", "year": 1815};
+  print(cfg["name"]);
+  cfg["gap"] = 200;
+  print(cfg["gap"]);
+}

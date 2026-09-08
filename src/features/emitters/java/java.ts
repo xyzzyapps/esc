@@ -107,6 +107,12 @@ export class JavaEmitter extends CBraceEmitter {
     return `java.util.List.of(${items.map((i) => this.emitExpr(i)).join(", ")})`;
   }
 
+  protected override dictLiteral(entries: { key: Expr; value: Expr }[]): string {
+    // Map.of is immutable, ≤10 pairs (MATRIX-TYPES §5)
+    const flat = entries.flatMap((en) => [this.emitExpr(en.key), this.emitExpr(en.value)]);
+    return `java.util.Map.of(${flat.join(", ")})`;
+  }
+
   protected override handlerSignature(h: Program["handlers"][number], params: string): string {
     const ret = h.returns ? this.config.typeOf(h.returns) : "void";
     return `public static ${ret} ${h.name}(${params})`;

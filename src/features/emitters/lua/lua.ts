@@ -46,6 +46,12 @@ export class LuaEmitter extends BaseEmitter {
     return `{${items.map((i) => this.emitExpr(i)).join(", ")}}`;
   }
 
+  protected override dictLiteral(entries: { key: Expr; value: Expr }[]): string {
+    // table with explicit keys: {["a"] = 1} (MATRIX-TYPES §5)
+    const pairs = entries.map((en) => `[${this.emitExpr(en.key)}] = ${this.emitExpr(en.value)}`);
+    return `{${pairs.join(", ")}}`;
+  }
+
   protected override emitIfExpr(e: Expr & { kind: "IfExpr" }): string {
     // Lua has no ternary; the table idiom is the canonical substitute
     return `(${this.emitExpr(e.cond, 0)} and {${this.emitExpr(e.then, 0)}} or {${this.emitExpr(e.else, 0)}})[1]`;

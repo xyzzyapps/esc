@@ -1,0 +1,5 @@
+--- main.swift
+var cfg: [String: String] = ["name": "Ada", "year": 1815]
+print(cfg["name"])
+cfg["gap"] = 200;
+print(cfg["gap"])

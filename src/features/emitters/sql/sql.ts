@@ -96,6 +96,13 @@ export class SqlEmitter extends BaseEmitter {
     });
   }
 
+  protected override dictLiteral(_entries: { key: Expr; value: Expr }[]): string {
+    return this.fail("dictionary literals are not expressible in SQL (MATRIX-TYPES §7)", {
+      line: 0,
+      column: 0,
+    });
+  }
+
   protected override zeroValue(t: EscType): string {
     return this.fail(
       `local declarations without initializers are not supported for SQL (type ${typeName(t)})`,

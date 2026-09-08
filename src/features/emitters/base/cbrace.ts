@@ -58,6 +58,10 @@ export interface CBraceConfig {
   tripCountDeclare?: (trip: string, init: string) => string;
   /** Dynamic-step loop: counted-loop head (defaults to C-style for). */
   countedLoopHead?: (i: string, from: string, trip: string, step: string) => string;
+  /** repeat-while loop head (defaults to C-style `while (cond)`). */
+  whileHead?: (cond: string) => string;
+  /** repeat-until loop head (defaults to C-style `while (!cond)`). */
+  untilHead?: (cond: string) => string;
 }
 
 export abstract class CBraceEmitter extends BaseEmitter implements EmitterIface {
@@ -113,6 +117,11 @@ export abstract class CBraceEmitter extends BaseEmitter implements EmitterIface 
   protected override listLiteral(_items: Expr[]): string {
     // brace targets get concrete list syntax from subclasses when supported
     this.fail("list literals require target-specific handling", { line: 0, column: 0 });
+  }
+
+  protected override dictLiteral(_entries: { key: Expr; value: Expr }[]): string {
+    // brace targets get concrete dict syntax from subclasses when supported
+    this.fail("dictionary literals require target-specific handling", { line: 0, column: 0 });
   }
 
   protected override emitCoerce(e: Expr & { kind: "Coerce" }): string {
@@ -171,16 +180,20 @@ export abstract class CBraceEmitter extends BaseEmitter implements EmitterIface 
       case "RepeatRange":
         this.emitRepeatRange(s, w);
         break;
-      case "RepeatWhile":
-        w.open(`while (${this.emitExpr(s.cond, 2)}) {`);
+      case "RepeatWhile": {
+        const cond = this.emitExpr(s.cond, 2);
+        w.open(`${this.config.whileHead ? this.config.whileHead(cond) : `while (${cond})`} {`);
         this.emitBody(s.body, w);
         w.close("}");
         break;
-      case "RepeatUntil":
-        w.open(`while (!(${this.emitExpr(s.cond, 2)})) {`);
+      }
+      case "RepeatUntil": {
+        const cond = this.emitExpr(s.cond, 2);
+        w.open(`${this.config.untilHead ? this.config.untilHead(cond) : `while (!(${cond}))`} {`);
         this.emitBody(s.body, w);
         w.close("}");
         break;
+      }
       case "RepeatForever":
         w.open("for (;;) {");
         this.emitBody(s.body, w);

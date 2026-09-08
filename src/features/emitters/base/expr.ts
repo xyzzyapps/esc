@@ -172,6 +172,8 @@ export abstract class BaseEmitter implements EmitterContract {
         return this.emitIfExpr(e);
       case "ListLit":
         return this.listLiteral(e.items);
+      case "DictLit":
+        return this.dictLiteral(e.entries);
       case "RecordLit":
         return this.recordLiteral(e.fields);
       case "Coerce":
@@ -315,6 +317,14 @@ export abstract class BaseEmitter implements EmitterContract {
 
   protected listLiteral(items: Expr[]): string {
     return `[${items.map((i) => this.emitExpr(i)).join(", ")}]`;
+  }
+
+  /**
+   * Dictionary literal `{ k: v, ... }` (MATRIX-TYPES §5). Default renders
+   * Python-style; targets with different syntax override.
+   */
+  protected dictLiteral(entries: { key: Expr; value: Expr }[]): string {
+    return `{${entries.map((en) => `${this.emitExpr(en.key)}: ${this.emitExpr(en.value)}`).join(", ")}}`;
   }
 
   protected recordLiteral(fields: { name: string; value: Expr }[]): string {

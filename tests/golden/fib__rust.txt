@@ -2,7 +2,7 @@
 #![allow(non_snake_case)]
 #![allow(non_upper_case_globals)]
 
-i64 fib(i64 n) {
+fn fib(n: i64) -> i64 {
     if (n < 2) {
         return n;
     }

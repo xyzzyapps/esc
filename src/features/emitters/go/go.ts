@@ -65,6 +65,8 @@ export class GoEmitter extends CBraceEmitter {
       tripCountDeclare: (n, init) => `var ${n} int64 = ${init}`,
       countedLoopHead: (i, from, trip, step) =>
         `for ${i} := ${from}; ${trip} > 0; ${i}, ${trip} = ${i}+${step}, ${trip}-1`,
+      whileHead: (cond) => `for ${cond}`,
+      untilHead: (cond) => `for !${cond}`,
     };
   }
 
@@ -136,6 +138,13 @@ export class GoEmitter extends CBraceEmitter {
     // Dynamic lists: `[]any{...}` keeps iteration (`range`) valid without a
     // type checker. Refinement to typed slices lands with the type checker.
     return `[]any{${items.map((i) => this.emitExpr(i)).join(", ")}}`;
+  }
+
+  protected override dictLiteral(entries: { key: Expr; value: Expr }[]): string {
+    // Dynamic map: `map[any]any{...}` (MATRIX-TYPES §5); typed maps land
+    // with the type checker.
+    const pairs = entries.map((en) => `${this.emitExpr(en.key)}: ${this.emitExpr(en.value)}`);
+    return `map[any]any{${pairs.join(", ")}}`;
   }
 
   protected override paramForm(type: string, name: string): string {

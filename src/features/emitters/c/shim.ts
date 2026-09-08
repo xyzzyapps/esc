@@ -90,19 +90,65 @@ ESC_LIST_BODY(long long, EscIntList)
 ESC_LIST_BODY(double, EscRealList)
 ESC_LIST_BODY(const char*, EscStrList)
 
-#define ESC_LIST_LIT(Name, T, fmtcast) \
+#define ESC_LIST_LIT(Name, T) \
     static Name* Name##_lit(size_t n, ...) { \
         va_list ap; \
         va_start(ap, n); \
         Name* l = Name##_new(); \
-        for (size_t i = 0; i < n; i++) Name##_push(l, fmtcast va_arg(ap, T)); \
+        for (size_t i = 0; i < n; i++) Name##_push(l, va_arg(ap, T)); \
         va_end(ap); \
         return l; \
     }
 
-ESC_LIST_LIT(EscIntList, long long, )
-ESC_LIST_LIT(EscRealList, double, )
-ESC_LIST_LIT(EscStrList, const char*, )
+ESC_LIST_LIT(EscIntList, long long)
+ESC_LIST_LIT(EscRealList, double)
+ESC_LIST_LIT(EscStrList, const char*)
+
+/* ---- string-keyed dictionary shim (MATRIX-TYPES §5) ---- */
+
+typedef struct { EscStrList* keys; EscStrList* vals; } EscDict;
+
+static EscDict* EscDict_new(void) {
+    EscDict* d = (EscDict*)calloc(1, sizeof(EscDict));
+    d->keys = EscStrList_new();
+    d->vals = EscStrList_new();
+    return d;
+}
+
+static void EscDict_put(EscDict* d, const char* k, const char* v) {
+    for (size_t i = 0; i < d->keys->len; i++) {
+        if (strcmp(d->keys->items[i], k) == 0) {
+            d->vals->items[i] = v;
+            return;
+        }
+    }
+    EscStrList_push(d->keys, k);
+    EscStrList_push(d->vals, v);
+}
+
+static const char* EscDict_get(EscDict* d, const char* k) {
+    for (size_t i = 0; i < d->keys->len; i++) {
+        if (strcmp(d->keys->items[i], k) == 0) return d->vals->items[i];
+    }
+    return "";
+}
+
+static size_t EscDict_len(EscDict* d) {
+    return d->keys->len;
+}
+
+static EscDict* EscDict_lit(size_t n, ...) {
+    va_list ap;
+    va_start(ap, n);
+    EscDict* d = EscDict_new();
+    for (size_t i = 0; i < n; i++) {
+        const char* k = va_arg(ap, const char*);
+        const char* v = va_arg(ap, const char*);
+        EscDict_put(d, k, v);
+    }
+    va_end(ap);
+    return d;
+}
 
 #endif /* ESC_SHIM_H */
 `;

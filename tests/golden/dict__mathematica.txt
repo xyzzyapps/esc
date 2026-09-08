@@ -1,0 +1,5 @@
+--- main.wl
+cfg = <|"name" -> "Ada", "year" -> 1815|>;
+Print[cfg[["name"]]];
+cfg[["gap"]] = 200;
+Print[cfg[["gap"]]];

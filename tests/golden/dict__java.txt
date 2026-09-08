@@ -1,0 +1,9 @@
+--- EscProgram.java
+public class EscProgram {
+    public static void main(String[] args) {
+        java.util.HashMap<String, String> cfg = java.util.Map.of("name", "Ada", "year", 1815);
+        System.out.println(cfg["name"]);
+        cfg["gap"] = 200;
+        System.out.println(cfg["gap"]);
+    }
+}

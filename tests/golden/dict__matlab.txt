@@ -1,0 +1,5 @@
+--- main.m
+cfg = containers.Map({"name", "year"}, {"Ada", 1815});
+disp(cfg["name"]);
+cfg["gap"] = 200;
+disp(cfg["gap"]);

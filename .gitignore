@@ -16,3 +16,6 @@ Thumbs.db
 
 # logs
 *.log
+
+# compiler output
+out/

@@ -18,6 +18,8 @@ export class JavaEmitter extends CBraceEmitter {
   constructor() {
     super();
     this.configure(this.buildConfig());
+    // Java strings concatenate with + (MATRIX-OPERATORS §2)
+    this.setOp("concat", { prec: 60, form: { kind: "infix", token: "+", space: true } });
   }
 
   private buildConfig(): CBraceConfig {

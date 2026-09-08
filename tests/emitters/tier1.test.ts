@@ -52,7 +52,7 @@ describe("tier 1 backends", () => {
     expect(out).toContain("for i := 1; i <= 5; i++ {");
     expect(out).toContain("fmt.Println(n)");
     expect(emit("go", "put s contains t into x")).toContain("strings.Contains(s, t)");
-    expect(emit("go", "put bnot a into x")).toContain("x = ^a");
+    expect(emit("go", "put bnot a into x")).toContain("x := ^a");
   });
 
   it("dart: remainder for mod, math.pow, var/typed decls", () => {

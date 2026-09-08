@@ -23,7 +23,7 @@ const GRAMMAR_TARGETS = [
   "r",
   "rust",
 ];
-const CORPUS = ["corpus/fib.esc", "corpus/control.esc", "corpus/dict.esc"];
+const CORPUS = ["corpus/fib.esc", "corpus/control.esc", "corpus/demo.esc", "corpus/dict.esc"];
 
 /** Returns true if the grammar for `target` loads in plain node. */
 function grammarAvailable(target: string): boolean {

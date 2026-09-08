@@ -72,7 +72,7 @@ describe("dictionary literals: per-target emission", () => {
   });
 
   it("go builds a dynamic map", () => {
-    expect(emitWith("go", DICT_MAIN('put {"a": 1} into d'))).toContain('d = map[any]any{"a": 1}');
+    expect(emitWith("go", DICT_MAIN('put {"a": 1} into d'))).toContain('d := map[any]any{"a": 1}');
   });
 
   it("rust builds a HashMap from tuples", () => {

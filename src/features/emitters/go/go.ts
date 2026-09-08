@@ -4,7 +4,7 @@
  * unary bitwise-not is `^` (MATRIX-OPERATORS §4 n.1); string ops via the
  * `strings` package; imports collected from feature usage.
  */
-import type { BinaryOp, EscType, Expr, Program } from "../../ir/nodes.js";
+import type { BinaryOp, EscType, Expr, Program, Stmt } from "../../ir/nodes.js";
 import { type CBraceConfig, CBraceEmitter } from "../base/cbrace.js";
 import { CodeWriter } from "../base/writer.js";
 import type { EmitOptions, EmittedFile } from "../emitter.js";
@@ -16,6 +16,7 @@ export class GoEmitter extends CBraceEmitter {
 
   private imports = new Set<string>();
   private needsAsk = false;
+  private declared = new Set<string>(); // names known to be in scope (Go needs := vs =)
 
   constructor() {
     super();
@@ -24,6 +25,8 @@ export class GoEmitter extends CBraceEmitter {
     this.setOp("startsWith", { prec: 40, form: { kind: "call", name: "strings.HasPrefix" } });
     this.setOp("endsWith", { prec: 40, form: { kind: "call", name: "strings.HasSuffix" } });
     this.setOp("mod", { prec: 70, form: { kind: "infix", token: "%", space: true } });
+    // Go strings concatenate with + (MATRIX-OPERATORS §2)
+    this.setOp("concat", { prec: 60, form: { kind: "infix", token: "+", space: true } });
   }
 
   private buildConfig(): CBraceConfig {
@@ -66,7 +69,7 @@ export class GoEmitter extends CBraceEmitter {
       countedLoopHead: (i, from, trip, step) =>
         `for ${i} := ${from}; ${trip} > 0; ${i}, ${trip} = ${i}+${step}, ${trip}-1`,
       whileHead: (cond) => `for ${cond}`,
-      untilHead: (cond) => `for !${cond}`,
+      untilHead: (cond) => `for !(${cond})`,
     };
   }
 
@@ -125,6 +128,11 @@ export class GoEmitter extends CBraceEmitter {
   }
 
   protected override emitBinaryOpCustom(op: BinaryOp, left: Expr, right: Expr): string | null {
+    // esc div truncates toward zero; int64() truncates real division and is
+    // identity on int64 operands (MATRIX-OPERATORS §1 n.1)
+    if (op === "intdiv") {
+      return `int64((${this.emitExpr(left)}) / (${this.emitExpr(right)}))`;
+    }
     // Go has no ternary: IIFE with `any` result (MATRIX-OPERATORS §7).
     if (op === "coalesce") {
       const l = this.emitExpr(left, 0);
@@ -156,6 +164,28 @@ export class GoEmitter extends CBraceEmitter {
     return `func ${h.name}(${params})${ret}`;
   }
 
+  protected override emitFunction(h: Program["handlers"][number], w: CodeWriter): void {
+    for (const p of h.params) this.declared.add(p.name);
+    super.emitFunction(h, w);
+  }
+
+  protected override emitStmt(s: Stmt, w: CodeWriter): void {
+    if (s.kind === "LocalDecl") this.declared.add(s.name);
+    if (s.kind === "RepeatRange" || s.kind === "RepeatIn") this.declared.add(s.varName);
+    // first put to an undeclared variable: Go needs `:=` (short declaration)
+    if (
+      s.kind === "Put" &&
+      s.mode === "into" &&
+      s.target.kind === "Ident" &&
+      !this.declared.has(s.target.name)
+    ) {
+      w.line(`${s.target.name} := ${this.emitExpr(s.value, 0)};`);
+      this.declared.add(s.target.name);
+      return;
+    }
+    super.emitStmt(s, w);
+  }
+
   emit(program: Program, options?: EmitOptions): EmittedFile[] {
     const w = new CodeWriter("	");
     w.line("package main");
@@ -170,6 +200,7 @@ export class GoEmitter extends CBraceEmitter {
         ? this.emitExpr(g.init)
         : this.config.zero(g.type ?? { kind: "scalar", name: "missing" });
       w.line(`var ${g.name} ${type} = ${init}`);
+      this.declared.add(g.name);
     }
     if (program.globals.length > 0) w.blank();
 

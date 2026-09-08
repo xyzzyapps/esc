@@ -12,7 +12,7 @@ public class EscProgram {
 
     public static void main(String[] args) {
         who = escReadLine("your name? ");
-        System.out.println("hello, " & who);
+        System.out.println("hello, " + who);
         for (long i = 1; i <= 10; i++) {
             if (i % 2 == 0) {
                 continue;

@@ -135,13 +135,15 @@ See [`SPEC.md`](SPEC.md) for the full SRS and
 src/features/lexer/      tokens
 src/features/parser/     recursive descent + Pratt
 src/features/ir/         typed AST + round-trip printer
+src/features/concepts/   concept hub: packets, fidelity, normalization N
+src/features/importers/  target → esc (python, javascript, go)
 src/features/emitters/   base/ + one module per target + registry
 src/features/cli/        esc command line
 src/shared/              logger, diagnostics
 corpus/                  test programs
-scripts/                 golden generator, tree-sitter validation runner
-tests/                   unit + conformance + corpus + grammar tests
-docs/                    normative mapping matrices
+scripts/                 golden generator, tree-sitter runner, import dumps
+tests/                   unit + conformance + corpus + grammar + round-trip
+docs/                    normative mapping matrices + CONCEPTS.md
 ```
 
 ## Adding a target
@@ -152,6 +154,9 @@ no core changes. Lua and R were added exactly this way (see
 
 ## Status
 
-v1.1: 20 targets, 229 tests green, C/OC list + C dict shims, dictionary
-literals across targets, tree-sitter grammar harness (parse-clean contract),
-72 golden snapshots, CLI working. Known gaps are listed in SPEC.md §6.
+v1.2: 20 targets, 251 tests green, concept-model hub (docs/CONCEPTS.md) with
+three round-trip importers — every corpus program emitted to python,
+javascript, and go re-imports IR-identically (tier A); unmodeled target
+constructs verbalize with flagged fidelity or structured errors (tier B).
+Plus v1.1: tree-sitter grammar harness, dictionary literals, C/OC shims.
+Known gaps are listed in SPEC.md §6 and TODO.md.

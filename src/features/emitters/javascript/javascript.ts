@@ -3,7 +3,7 @@
  * MATRIX deltas: contains → .includes(); ask → escAsk shim (Node has no
  * prompt — MATRIX-CORE §6 n.1); number is binary64 (MATRIX-TYPES §2 n.2).
  */
-import type { EscType, Expr, Program } from "../../ir/nodes.js";
+import type { BinaryOp, EscType, Expr, Program } from "../../ir/nodes.js";
 import { type CBraceConfig, CBraceEmitter } from "../base/cbrace.js";
 import { CodeWriter } from "../base/writer.js";
 import type { EmitOptions, EmittedFile } from "../emitter.js";
@@ -19,6 +19,7 @@ export class JavaScriptEmitter extends CBraceEmitter {
     super();
     this.configure(this.buildConfig());
     this.setOp("contains", { prec: 40, form: { kind: "method", name: "includes" } });
+    this.setOp("concat", { prec: 60, form: { kind: "infix", token: "+", space: true } });
   }
 
   private buildConfig(): CBraceConfig {
@@ -91,6 +92,15 @@ export class JavaScriptEmitter extends CBraceEmitter {
     return ".";
   }
 
+  protected override emitBinaryOpCustom(op: BinaryOp, left: Expr, right: Expr): string | null {
+    // esc div truncates toward zero; JS / is real division
+    // (MATRIX-OPERATORS §1 n.1)
+    if (op === "intdiv") {
+      return `Math.trunc((${this.emitExpr(left)}) / (${this.emitExpr(right)}))`;
+    }
+    return super.emitBinaryOpCustom(op, left, right);
+  }
+
   protected override listLiteral(items: Expr[]): string {
     return `[${items.map((i) => this.emitExpr(i)).join(", ")}]`; // native JS arrays
   }
@@ -123,8 +133,17 @@ export class JavaScriptEmitter extends CBraceEmitter {
     if (program.globals.length > 0) w.blank();
 
     for (const h of others) this.emitFunction(h, w);
-    if (others.length > 0) w.blank();
-    if (main) this.emitBody(main.body, w);
+    if (main) {
+      if (others.length > 0 || program.globals.length > 0) w.blank();
+      // main is wrapped in its own function + trailing call: emitter
+      // scaffolding the importer recognizes; disambiguates globals from
+      // main locals (CONCEPTS.md §5, tier-A invertibility)
+      w.open(`function ${main.name}() {`);
+      if (main.body.length === 0) w.line("");
+      else this.emitBody(main.body, w);
+      w.close("}");
+      w.line(`${main.name}();`);
+    }
 
     let content = w.toString();
     if (this.needsAsk) {

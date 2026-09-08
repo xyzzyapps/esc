@@ -19,7 +19,7 @@ int sumTo(int n) {
 
 void main() {
   who = escAsk("your name? ");
-  print("hello, " & who);
+  print("hello, " + who);
   for (var i = 1; i <= 10; i++) {
     if (i.remainder(2) == 0) {
       continue;
@@ -42,7 +42,7 @@ void main() {
     print("nothing");
   }
   p = math.pow(2, 10);
-  q = 7 / 2;
+  q = 7 ~/ 2;
   r = 7.remainder(2);
   print(p);
   print(q);

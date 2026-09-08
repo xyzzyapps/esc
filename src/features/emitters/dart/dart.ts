@@ -20,6 +20,10 @@ export class DartEmitter extends CBraceEmitter {
     super();
     this.configure(this.buildConfig());
     this.setOp("mod", { prec: 70, form: { kind: "method", name: "remainder" } });
+    // Dart strings concatenate with +; ~/ is truncating int division
+    // (MATRIX-OPERATORS §1 n.1, §2)
+    this.setOp("concat", { prec: 60, form: { kind: "infix", token: "+", space: true } });
+    this.setOp("intdiv", { prec: 70, form: { kind: "infix", token: "~/", space: true } });
   }
 
   private buildConfig(): CBraceConfig {

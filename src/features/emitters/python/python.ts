@@ -281,19 +281,18 @@ export class PythonEmitter extends BaseEmitter {
   private emitIf(s: Stmt & { kind: "If" }, w: CodeWriter): void {
     w.open(`if ${this.emitExpr(s.cond, 2)}:`);
     this.emitBody(s.then, w);
+    w.close();
+    // elif/else must start at the same column as `if` (Python grammar)
     for (const elif of s.elseIfs) {
-      w.line(`elif ${this.emitExpr(elif.cond, 2)}:`);
-      w.open();
+      w.open(`elif ${this.emitExpr(elif.cond, 2)}:`);
       this.emitBody(elif.body, w);
       w.close();
     }
     if (s.elseBody.length > 0) {
-      w.line("else:");
-      w.open();
+      w.open("else:");
       this.emitBody(s.elseBody, w);
       w.close();
     }
-    w.close();
   }
 
   private pyType(t: EscType): string {
@@ -330,7 +329,10 @@ export class PythonEmitter extends BaseEmitter {
     const main = program.handlers.find((h) => h.isMain);
     const others = program.handlers.filter((h) => !h.isMain);
 
-    // globals first (module scope), then handler defs, then main as script
+    // globals first (module scope), then handler defs, then main wrapped in
+    // its own def + trailing call — the wrapper is emitter scaffolding the
+    // importer recognizes, and it disambiguates globals from main locals
+    // (CONCEPTS.md §5, tier-A invertibility).
     for (const g of program.globals) {
       const annotation = g.type ? `${g.name}: ${this.pyType(g.type)}` : null;
       const init = g.init
@@ -342,8 +344,9 @@ export class PythonEmitter extends BaseEmitter {
 
     for (const h of others) this.emitHandler(h, w);
     if (main) {
-      if (others.length > 0) w.blank();
-      this.emitBody(main.body, w);
+      if (others.length > 0 || program.globals.length > 0) w.blank();
+      this.emitHandler(main, w);
+      w.line(`${main.name}()`);
     }
 
     let content = w.toString();

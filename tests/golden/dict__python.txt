@@ -1,5 +1,7 @@
 --- main.py
-cfg: dict[str, str] = {"name": "Ada", "year": 1815}
-print(cfg["name"])
-cfg["gap"] = 200
-print(cfg["gap"])
+def main():
+    cfg: dict[str, str] = {"name": "Ada", "year": 1815}
+    print(cfg["name"])
+    cfg["gap"] = 200
+    print(cfg["gap"])
+main()

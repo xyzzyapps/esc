@@ -1,8 +1,42 @@
 # TODO.md — esc (English Syntax Compiler)
 
-Status: v1.1 complete — 20 targets, 229 tests green (3 skipped: broken R
-grammar), tree-sitter grammar harness, dict literals, golden snapshots.
+Status: v1.2 complete — 20 targets, 251 tests green (4 skipped: broken R
+grammar), tree-sitter harness, dict literals, concept hub with three
+round-trip importers (python/javascript/go).
 See SPEC.md for architecture and known gaps (SPEC.md §6).
+
+## v1.2 — concept-model hub (done)
+
+Goal: esc as a verbalisable English pivot. Two-tier contract:
+(a) provable round-trip `N(IR(import(E(p)))) = N(IR(p))`, machine-checked;
+(b) flagged-fidelity verbalization of arbitrary target code.
+
+- [x] docs/CONCEPTS.md — ontology: IR kinds as concept packets, missing
+      concepts, packet extension mechanism, contract definitions
+- [x] Concept registry + fidelity types + IR normalization (constant
+      folding; sugar collapse; pos/key-order-independent IR equality)
+- [x] Importer framework (tree-sitter based, structured errors for
+      unmodeled constructs, fidelity notes)
+- [x] Python importer + round-trip IR-equality tests over corpus (4/4)
+- [x] JavaScript importer + round-trip tests (4/4)
+- [x] Go importer + round-trip tests (4/4)
+- [x] Emitter bugs found by round-trip work: python elif/else indentation,
+      JS/TS/Go/Dart/Swift/Java/C# concat rendered as `&` (invalid) → per-
+      target `+`; JS/TS/Go/Dart untruncating intdiv → Math.trunc/int64()/~/;
+      Go `for !x > 100` precedence → `for !(x)`; Go/python first-put
+      declarations (`:=`); JS/Python main wrapped in a named function so
+      globals vs main locals are unambiguous for importers
+
+### v1.2 follow-ups (open)
+
+- [ ] Importers for remaining grammar-covered targets (ts, java, php,
+      csharp, swift, rust, c)
+- [ ] CLI `--from <target>` flag to import target files to esc
+- [ ] Concept packets for unmodeled constructs (exceptions, closures with
+      capture, concurrency) — grows the verbalizable surface
+- [ ] Known N-limitations (documented in CONCEPTS.md §4): string `+` vs
+      concat on non-literal operands; real `/` on int-typed Go/Java/C#;
+      Go main handler is hardcoded to the name `main`
 
 ## v1.1 (done)
 

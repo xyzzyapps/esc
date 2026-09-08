@@ -24,6 +24,8 @@ export class SwiftEmitter extends CBraceEmitter {
     this.setOp("startsWith", { prec: 40, form: { kind: "method", name: "hasPrefix" } });
     this.setOp("endsWith", { prec: 40, form: { kind: "method", name: "hasSuffix" } });
     this.setOp("pow", { prec: 80, right: true, form: { kind: "call", name: "pow" } });
+    // Swift strings concatenate with + (MATRIX-OPERATORS §2)
+    this.setOp("concat", { prec: 60, form: { kind: "infix", token: "+", space: true } });
     this.setOp("coalesce", { prec: 15, form: { kind: "infix", token: "??", space: true } });
   }
 

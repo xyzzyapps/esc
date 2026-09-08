@@ -15,7 +15,7 @@ function sumTo(n: number): number {
 }
 
 who = escAsk("your name? ");
-console.log("hello, " & who);
+console.log("hello, " + who);
 for (let i = 1; i <= 10; i++) {
   if (i % 2 == 0) {
     continue;
@@ -38,7 +38,7 @@ if (s.includes("b")) {
   console.log("nothing");
 }
 p = 2 ** 10;
-q = 7 / 2;
+q = Math.trunc((7) / (2));
 r = 7 % 2;
 console.log(p);
 console.log(q);

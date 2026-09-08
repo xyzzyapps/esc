@@ -18,7 +18,7 @@ func sumTo(n: Int) -> Int {
 }
 
 who = escAsk("your name? ");
-print("hello, " & who)
+print("hello, " + who)
 for i in (1)...(10) {
     if (i % 2 == 0) {
         continue;

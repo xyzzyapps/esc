@@ -15,7 +15,7 @@ public class EscProgram {
 
     public static void Main(string[] args) {
         who = escAsk("your name? ");
-        Console.WriteLine("hello, " & who);
+        Console.WriteLine("hello, " + who);
         for (long i = 1; i <= 10; i++) {
             if (i % 2 == 0) {
                 continue;

@@ -2,7 +2,7 @@
  * TypeScript backend (tier 1): JS semantics + type annotations (MATRIX-TYPES).
  * ask/answer follows MATRIX-CORE §6 (same escAsk shim as JS).
  */
-import type { EscType, Expr, Program } from "../../ir/nodes.js";
+import type { BinaryOp, EscType, Expr, Program } from "../../ir/nodes.js";
 import { type CBraceConfig, CBraceEmitter } from "../base/cbrace.js";
 import { CodeWriter } from "../base/writer.js";
 import type { EmitOptions, EmittedFile } from "../emitter.js";
@@ -18,6 +18,7 @@ export class TypeScriptEmitter extends CBraceEmitter {
     super();
     this.configure(this.buildConfig());
     this.setOp("contains", { prec: 40, form: { kind: "method", name: "includes" } });
+    this.setOp("concat", { prec: 60, form: { kind: "infix", token: "+", space: true } });
   }
 
   private buildConfig(): CBraceConfig {
@@ -104,6 +105,15 @@ export class TypeScriptEmitter extends CBraceEmitter {
       case "record":
         return `{ ${t.fields.map((f) => `${f.name}: ${this.tsType(f.type)}`).join("; ")} }`;
     }
+  }
+
+  protected override emitBinaryOpCustom(op: BinaryOp, left: Expr, right: Expr): string | null {
+    // esc div truncates toward zero; TS / is real division
+    // (MATRIX-OPERATORS §1 n.1)
+    if (op === "intdiv") {
+      return `Math.trunc((${this.emitExpr(left)}) / (${this.emitExpr(right)}))`;
+    }
+    return super.emitBinaryOpCustom(op, left, right);
   }
 
   protected override listLiteral(items: Expr[]): string {

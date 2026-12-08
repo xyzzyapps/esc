@@ -6,6 +6,7 @@ import type { BinaryOp, EscType, Expr, Program } from "../../ir/nodes.js";
 import { type CBraceConfig, CBraceEmitter } from "../base/cbrace.js";
 import { CodeWriter } from "../base/writer.js";
 import type { EmitOptions, EmittedFile } from "../emitter.js";
+import { ESC_APPEND_SHIM } from "../javascript/javascript.js";
 
 export class TypeScriptEmitter extends CBraceEmitter {
   readonly target = "typescript" as const;
@@ -13,12 +14,14 @@ export class TypeScriptEmitter extends CBraceEmitter {
   readonly needsTypes = false; // annotations emitted when known
 
   private needsAsk = false;
+  private needsAppend = false;
 
   constructor() {
     super();
     this.configure(this.buildConfig());
     this.setOp("contains", { prec: 40, form: { kind: "method", name: "includes" } });
     this.setOp("concat", { prec: 60, form: { kind: "infix", token: "+", space: true } });
+    this.setOp("coalesce", { prec: 15, form: { kind: "infix", token: "??", space: true } });
   }
 
   private buildConfig(): CBraceConfig {
@@ -36,6 +39,12 @@ export class TypeScriptEmitter extends CBraceEmitter {
       timesHead: (i, n) => `for (let ${i} = 0; ${i} < ${n}; ${i}++)`,
       print: (e) => `console.log(${e});`,
       concatToken: "+",
+      appendForm: (target, value, mode) => {
+        this.needsAppend = true;
+        return mode === "after"
+          ? `escAppend(${target}, ${value})`
+          : `escPrepend(${target}, ${value})`;
+      },
       pow: (a, b) => `${a} ** ${b}`,
       divideForm: (x, v) => `${x} /= ${v}`,
       strOf: (e) => `String(${e})`,
@@ -154,6 +163,7 @@ export class TypeScriptEmitter extends CBraceEmitter {
     if (main) this.emitBody(main.body, w);
 
     let content = w.toString();
+    if (this.needsAppend) content = `${ESC_APPEND_SHIM}\n\n${content}`;
     if (this.needsAsk) {
       content =
         [

@@ -42,7 +42,7 @@ interface ConceptPacket {
   summary: string;       // one-line semantic description
   english: string;       // esc template, e.g. 'repeat with I = A to B ... end repeat'
   ir: string[];          // IR kinds that realize it today ([] = not yet in IR)
-  targets: string[];     // targets with a faithful lowering
+  targets?: string[];    // targets with a faithful lowering (omitted = not annotated)
   tier: Fidelity;        // "exact" | "normalized" | "unmodeled"
 }
 ```
@@ -142,11 +142,19 @@ one model.
 importer is a *total* function into esc text plus fidelity metadata:
 
 - constructs with packets → esc text, fidelity recorded per site
-- constructs without packets → structured error naming the packet id and
-  the source position (never silent paraphrase)
+- constructs without packets → in **tolerant mode** (the default for
+  verbalization) the span is skipped and recorded as an unmodeled note with
+  its packet id and 1-based source position; the rest of the file still
+  becomes English. In **strict mode** the first such construct raises
+  `UnmodeledError`.
+- source that does not parse at all is rejected — never accepted blindly
 
-Tier B output is judged like translation: faithful or not — never claimed
-reversible.
+The acceptance contract is 100% of grammar-valid input files: a file is
+accepted when the importer returns (possibly with partial English). The
+`importFiles` coverage report (`src/features/importers/coverage.ts`) exposes
+the acceptance rate and the unmodeled histogram per packet id, so semantic
+completeness is measured separately from acceptance. Tier B output is judged
+like translation: faithful or not — never claimed reversible.
 
 ## 4. Normalization `N`
 
@@ -177,3 +185,9 @@ available (`src/features/importers/<target>.ts`):
 Targets without a usable grammar on this toolchain (lua, matlab, haskell,
 sql, cpp, objc, dart, r) get importers later; tier B remains undefined for
 them until then.
+
+Importers are registered in `importers/registry.ts` (`getImporter`) and
+driven in batch by `importers/coverage.ts` (`importFiles`), which reuses one
+native parser per importer and frees each parse tree after lowering. The
+public library entry point for all of this is `src/index.ts` (published as
+`dist/index.js` via the package `exports`).

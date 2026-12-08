@@ -1,9 +1,50 @@
 # TODO.md — esc (English Syntax Compiler)
 
-Status: v1.2 complete — 20 targets, 251 tests green (4 skipped: broken R
-grammar), tree-sitter harness, dict literals, concept hub with three
-round-trip importers (python/javascript/go).
+Status: v1.2 + production hardening — 20 targets, 303 tests green (4 skipped:
+unavailable R grammar), tree-sitter harness, dict literals, concept hub with
+three round-trip importers (python/javascript/go).
 See SPEC.md for architecture and known gaps (SPEC.md §6).
+
+## Production hardening (audit fixes)
+
+- [x] CLI: `--list` without a source file; validate target ids; shebang for the
+      published bin; version read from package.json
+- [x] Packaging: `files` allowlist, `prepublishOnly` build, grammar packages
+      moved to devDependencies, `.npmrc` for the tree-sitter peer ranges
+- [x] Core: caret snippet alignment; CRLF line continuation; `end <name>`
+      verification; assignment sugar for index/member targets; `is not` as a
+      single `!=` operator; "did you mean" keyword suggestions
+- [x] Emitter correctness: R dict indexing/`not`/descending range/div-mod;
+      Lua list indexing/div-mod/`!=`/string ops/nil-only coalesce;
+      list `put after/before` on JS/TS/Python/Lua/R; exact Python div/mod;
+      single-evaluation coalesce; coalesce is a structured error where no
+      faithful lowering exists
+- [x] Tests: CLI suite, dict goldens included, regression tests per fix,
+      gcc compile+run smoke test for the C backend
+- [x] Docs: test/target counts, MATRIX-PHASE7.md for Lua/R, stale claims
+
+### Hardening follow-ups (open)
+
+- [ ] Upgrade vitest 2 → 5 (breaking) to clear the dev-only vite/esbuild/
+      tinypool/source-map-js advisories (`npm audit --omit=dev` is clean)
+- [ ] List `put after/before` for the remaining brace targets (Java, C#,
+      Go, Dart, PHP, Swift, C++, ObjC)
+- [ ] Faithful single-evaluation coalesce for C, C++ and Java
+- [ ] Type checker; records end-to-end on at least one target
+
+## Importer coverage 100% (syntactic acceptance)
+
+Goal: any grammar-valid target file imports without throwing; unmodeled
+constructs are skipped and reported (partial English), never silently
+paraphrased. Semantic modeling stays incremental.
+
+- [x] Tolerant import mode with spans on fidelity notes
+- [x] Batch import API + reusable parser + tree cleanup
+- [x] Library entry point (`src/index.ts` + package exports)
+- [x] Coverage report (acceptance rate + unmodeled histogram) + CLI `--report`
+- [x] CLI `--from <target>` import mode
+- [x] Fixtures with unmodeled real-world constructs + tests
+- [x] Docs: CONCEPTS tier B, SPEC, README
 
 ## v1.2 — concept-model hub (done)
 
@@ -31,7 +72,6 @@ Goal: esc as a verbalisable English pivot. Two-tier contract:
 
 - [ ] Importers for remaining grammar-covered targets (ts, java, php,
       csharp, swift, rust, c)
-- [ ] CLI `--from <target>` flag to import target files to esc
 - [ ] Concept packets for unmodeled constructs (exceptions, closures with
       capture, concurrency) — grows the verbalizable surface
 - [ ] Known N-limitations (documented in CONCEPTS.md §4): string `+` vs
@@ -68,8 +108,9 @@ Goal: esc as a verbalisable English pivot. Two-tier contract:
 - [ ] C dict values are stringified (string→string shim); typed dict values
       land with the type checker
 - [ ] Haskell index-target put (`put v into d["k"]`) still a structured error
-- [ ] tree-sitter-r is an empty npm husk on this machine; reinstall when fixed
-      upstream; lua/sql/matlab/haskell/cpp grammars failed to build (Windows)
+- [ ] R tree-sitter grammar unavailable (tree-sitter-r was an empty npm husk
+      and was removed from dependencies); lua/sql/matlab/haskell/cpp grammars
+      failed to build (Windows)
 
 ## v2 (parked, needs approval)
 

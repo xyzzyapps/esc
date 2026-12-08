@@ -1,4 +1,11 @@
 --- main.R
+# esc shim: inclusive range that runs zero times when the direction is exhausted
+# (R seq() counts the other way when from > to)
+esc_seq <- function(from, to, by = 1) {
+  if (by == 0 || (to - from) * by < 0) return(integer(0))
+  seq(from = from, to = to, by = by)
+}
+
 fib <- function(n) {
   if (n < 2) {
     return(n)
@@ -6,6 +13,6 @@ fib <- function(n) {
   return(fib(n - 1) + fib(n - 2))
 }
 
-for (i in seq(from = 0, to = 10)) {
+for (i in esc_seq(from = 0, to = 10)) {
   print(fib(i))
 }

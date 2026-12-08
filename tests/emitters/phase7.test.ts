@@ -35,7 +35,7 @@ describe("phase 7 extensibility proof", () => {
     );
     expect(out).toContain("x = 2 ^ 10");
     expect(out).toContain('s = "a" .. "b"');
-    expect(out).toContain("m = math.fmod(a, b)");
+    expect(out).toContain("m = esc_mod(a, b)");
     expect(out).toContain("goto continue");
     expect(out).toContain("::continue::");
   });
@@ -68,7 +68,7 @@ describe("phase 7 extensibility proof", () => {
     expect(out).toContain("m = nil");
   });
 
-  it("r: ^, %/%, paste0, bitw family, next for continue", () => {
+  it("r: ^, esc_idiv, paste0, bitw family, next for continue", () => {
     const out = emit(
       "r",
       [
@@ -84,7 +84,7 @@ describe("phase 7 extensibility proof", () => {
       ].join("\n"),
     );
     expect(out).toContain("x <- 2 ^ 10");
-    expect(out).toContain("q <- a %/% b");
+    expect(out).toContain("q <- esc_idiv(a, b)");
     expect(out).toContain('s <- paste0("a", "b")');
     expect(out).toContain("w <- bitwAnd(a, b)");
     expect(out).toContain("next");
@@ -115,7 +115,37 @@ describe("phase 7 extensibility proof", () => {
     );
     expect(out).toContain("helper <- function(a) {");
     expect(out).toContain("return(a * 2)");
-    expect(out).toContain("for (i in seq(from = 1, to = 5)) {");
+    expect(out).toContain("for (i in esc_seq(from = 1, to = 5)) {");
+  });
+
+  it("lua: div/mod shims, nil-only coalesce, string ops and ~=", () => {
+    const out = emit(
+      "lua",
+      "put a div b into q\nput a mod b into m\nput x or else y into z\nput s contains t into c",
+    );
+    expect(out).toContain("q = esc_idiv(a, b)");
+    expect(out).toContain("m = esc_mod(a, b)");
+    expect(out).toContain("function esc_idiv(a, b)");
+    expect(out).toContain("function esc_mod(a, b)");
+    expect(out).toContain("if escV == nil then return y else return escV end");
+    expect(out).toContain("string.find(s, t, 1, true) ~= nil");
+    expect(emit("lua", "put a is not b into x")).toContain("x = a ~= b");
+  });
+
+  it("lua: 1-based list indices shifted, dictionary keys raw", () => {
+    const list = emit(
+      "lua",
+      "local xs as list of integer = [1, 2]\nput xs[0] into x\nput 9 into xs[1]\nput 3 after xs",
+    );
+    expect(list).toContain("x = xs[(0) + 1]");
+    expect(list).toContain("xs[(1) + 1] = 9");
+    expect(list).toContain("table.insert(xs, 3)");
+
+    const dict = emit(
+      "lua",
+      'local d as dictionary of string to integer = {"a": 1}\nput d["a"] into x',
+    );
+    expect(dict).toContain('d["a"]');
   });
 
   it("both targets compile the corpus files that fit their subsets", () => {

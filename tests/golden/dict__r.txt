@@ -1,5 +1,5 @@
 --- main.R
 cfg <- list("name" = "Ada", "year" = 1815)
-print(cfg[("name") + 1])
-cfg[("gap") + 1] <- 200
-print(cfg[("gap") + 1])
+print(cfg[["name"]])
+cfg[["gap"]] <- 200
+print(cfg[["gap"]])

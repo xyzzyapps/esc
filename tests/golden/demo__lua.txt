@@ -1,9 +1,22 @@
 --- main.lua
+-- esc shim: truncating integer division (Lua // floors)
+function esc_idiv(a, b)
+  local q = a // b
+  if q * b ~= a and (a < 0) ~= (b < 0) then q = q + 1 end
+  return q
+end
+
+-- esc shim: dividend-sign remainder (Lua % keeps the divisor's sign)
+function esc_mod(a, b)
+  return a - esc_idiv(a, b) * b
+end
+
 -- esc shim: ask via stdin (MATRIX-CORE §6).
 function esc_ask(prompt)
   io.write(prompt)
   return io.read() or ""
 end
+
 counter = 0
 
 function sumTo(n)
@@ -18,7 +31,7 @@ end
 who = esc_ask("your name? ")
 print("hello, " .. who)
 for i = 1, 10 do
-  if math.fmod(i, 2) == 0 then
+  if esc_mod(i, 2) == 0 then
     goto continue
   end
   counter = counter + i
@@ -33,9 +46,9 @@ for _, x in ipairs(xs) do
   ::continue::
 end
 local s = "abc"
-if s contains "b" then
+if (string.find(s, "b", 1, true) ~= nil) then
   print("has b")
-  elseif s starts with "z" then
+  elseif (string.sub(s, 1, #"z") == "z") then
 
     print("starts z")
   else
@@ -43,8 +56,8 @@ if s contains "b" then
     print("nothing")
 end
 p = 2 ^ 10
-q = 7 // 2
-r = math.fmod(7, 2)
+q = esc_idiv(7, 2)
+r = esc_mod(7, 2)
 print(p)
 print(q)
 print(r)

@@ -28,7 +28,11 @@ printer); the 20 backends are the other renderings. **Importers**
 (`src/features/importers/`) lower target code back into the model — tier A
 is the machine-checked round-trip contract
 `N(IR(import(E(p)))) == N(IR(p))`; tier B is flagged-fidelity verbalization
-of arbitrary target code (structured `UnmodeledError` naming the packet id).
+of arbitrary target code (tolerant mode skips unmodeled spans and reports
+them; strict mode raises structured `UnmodeledError` naming the packet id).
+Importers are registered in `importers/registry.ts` and driven in batch by
+`importers/coverage.ts`; `src/index.ts` is the public library entry point
+(published through the package `exports`).
 
 ```
                          ┌──────────────────────────────────────┐
@@ -93,22 +97,35 @@ generated `esc_shim.h`; Rust Mutex globals; Java/C# wrapper classes;
 Haskell IORef/do-block lowering with read-hoisting and ExceptT break/
 continue; Lisp `loop` macro + `block`; Mathematica `Module`/`Do`;
 Matlab file-per-handler; SQL CTE-chain subset with structured errors;
-Lua goto-continue; R 1-based index shifting.
+Lua goto-continue; R 1-based index shifting with list-vs-dictionary tracking,
+`esc_seq` inclusive ranges, and `esc_idiv`/`esc_mod` exact shims (see
+`docs/MATRIX-PHASE7.md`).
 
 ### 2.5 Registry (`emitters/registry.ts`)
 `register(target, factory)` + `getEmitter(target)`. Adding a target =
-new backend module + one `register` line (demonstrated by Lua/R).
+new backend module + one `register` line + an entry in the `TargetId` union
+(`emitter.ts`) + matrix rows (demonstrated by Lua/R).
 
 ## 3. CLI
 
 ```
-npx tsx src/features/cli/main.ts <source.esc> [-t t1,t2,...] [--out dir] [--list] [--verbose]
+npx tsx src/features/cli/main.ts [sources...] [-t t1,t2,...] [--out dir] [--list] [--verbose]
+npx tsx src/features/cli/main.ts file.py [more.py...] --from python [--report]
 ```
 
-Outputs to `<out>/<target>/<files>`; errors print `file:line:col` with a
-caret snippet and exit non-zero. Verified: `corpus/fib.esc -t python,go,c`
+Emit mode takes exactly one `.esc` source. Import mode (`--from <target>`)
+accepts many target-language files, prints English per file, and with
+`--report` prints the coverage table instead (files accepted, modeled
+statements, unmodeled spans per concept id). `--list` works without a source
+file and prints the registered targets. Unknown target ids are rejected with
+the registered list (never a raw registry error). `--verbose` (or
+`ESC_VERBOSE=1`) enables debug traces. The published bin has a shebang and
+reads its version from package.json.
+
+Emit outputs to `<out>/<target>/<files>`; errors print `file:line:col` with
+a caret snippet and exit non-zero. Verified: `corpus/fib.esc -t python,go,c`
 produces working output (the C file compiles with gcc and prints the
-correct Fibonacci sequence).
+correct Fibonacci sequence in `tests/c-smoke.test.ts`).
 
 ## 4. Requirements traceability
 
@@ -125,7 +142,12 @@ correct Fibonacci sequence).
 
 ## 5. Test strategy
 
-- `tests/parser.test.ts` — lexer/parser + IR round-trip stability
+- `tests/parser.test.ts` — lexer/parser + IR round-trip stability (incl. CRLF
+  continuation, `is not`, assignment sugar, end-name checking, keyword
+  suggestions)
+- `tests/scaffold.test.ts` — toolchain smoke + diagnostics caret alignment
+- `tests/concepts.test.ts` — normalization N: idempotence, folding keeps
+  positions, sugar collapse, position/order-insensitive equality
 - `tests/emitters/python.test.ts` — framework exemplar: precedence,
   parens, all loop forms, coercions
 - `tests/emitters/tier1.test.ts` — 9 C-family targets, matrix decisions
@@ -133,6 +155,19 @@ correct Fibonacci sequence).
   Mutex globals, autoreleasepool, bracket syntax
 - `tests/emitters/tier3.test.ts` — paradigm backends
 - `tests/emitters/phase7.test.ts` — Lua/R extensibility proof
+- `tests/emitters/r.test.ts` — R regressions: dict vs list indexing, `!`,
+  `esc_seq`, div/mod shims, list append
+- `tests/emitters/append.test.ts` — `put after/before` on lists
+  (JS/TS/Python/C)
+- `tests/emitters/coalesce.test.ts` — native `??` where available,
+  single-evaluation desugars, structured errors elsewhere
+- `tests/importers.test.ts` — tolerant import (no throw on grammar-valid
+  source, spans reported), strict mode still raises, coverage aggregation,
+  registry errors, public library surface
+- `tests/cli.test.ts` — CLI end-to-end via child process: `--list` without a
+  source, unknown targets, output layout, `--version`, `--from`/`--report`
+- `tests/c-smoke.test.ts` — emitted C compiles with gcc and runs (skips
+  without gcc)
 - `tests/corpus.test.ts` — `corpus/*.esc` compiled across targets;
   structured-error assertions for out-of-subset targets
 - `tests/treesitter.test.ts` — grammar-first validation: every emitted file
@@ -146,24 +181,47 @@ correct Fibonacci sequence).
 - `tests/roundtrip.test.ts` — tier-A contract: every corpus file emitted to
   python/javascript/go and re-imported must be IR-identical (canonical
   forms: positions dropped, sugar collapsed, literals folded)
-- `tests/golden.test.ts` — 72 golden snapshots (`tests/golden/*.txt`)
-  regenerated by `npx tsx scripts/gen-goldens.ts`; per-target files are
-  skipped when a target fails on that corpus (out-of-subset)
+- `tests/golden.test.ts` — 72 golden snapshots (`tests/golden/*.txt`) over
+  all four corpus files, regenerated by `npx tsx scripts/gen-goldens.ts`;
+  per-target files are skipped when a target fails on that corpus
+  (out-of-subset)
 
 ## 6. Known gaps (parked)
 
-- Dict literals are wired for 18/20 targets; SQL is a structured error per
-  MATRIX-TYPES §7. C dict values are stringified (string→string shim);
-  typed dict values land with the type checker. Haskell index-target put
-  (`put v into d["k"]`) is a structured error.
-- ObjC dynamic list literals remain a precise compile-time error
-- Handler values (first-class functions)
+- No static type checker: annotations are carried and partially consumed
+  (C declaration tracking, R/Lua index lowering), but nothing verifies
+  types. Several lowerings depend on annotations being present.
+- Records are modeled in the parser/IR/printer but no backend emits them;
+  every target raises a structured error. Dictionary/record construction
+  types land with the type checker.
+- `put after/before` on LISTS is lowered for C, JS, TS, Python, Lua and R;
+  the other brace targets concatenate with their `+` token, which stringifies
+  or fails for list targets (MATRIX-CORE §3 promises list support).
+- `or else` (coalesce) is native on JS/TS/C#/Dart/PHP/Swift and desugared on
+  Python/R/Lua/Go/Haskell/Rust/Lisp/Mathematica/Matlab/SQL/ObjC; C, C++ and
+  Java raise a structured error (no faithful single-evaluation lowering yet).
+- C dict values are stringified (string→string shim); Haskell index-target
+  put (`put v into d["k"]`) is a structured error.
+- ObjC dynamic list literals remain a precise compile-time error.
+- Handler values (first-class functions) are not modeled.
+- Importers exist for Python, JavaScript and Go (registry + batch coverage
+  API + tolerant mode). The other 17 targets need an importer each, and
+  tolerant import is 100% syntactic acceptance, not semantic completeness:
+  unmodeled spans are reported per packet id, and only a subset of each
+  language's constructs has concept packets.
 - Tree-sitter grammars that fail to build on this Windows toolchain
-  (lua, sql, matlab, haskell, cpp; tree-sitter-r is an empty npm husk) are
+  (lua, sql, matlab, haskell, cpp) and the unavailable R grammar are
   auto-skipped by the harness; those targets stay covered by conformance
-  tests and golden snapshots
+  tests and golden snapshots. Lua and R are specified in MATRIX-PHASE7.md.
+- Dev-toolchain advisories: the vitest 2.x dependency chain carries open
+  moderate/critical advisories (vite/esbuild/tinypool/source-map-js). They
+  affect tests only (`npm audit --omit=dev` is clean); the vitest 5 upgrade
+  is a breaking change tracked in TODO.md.
 
 ## 7. Toolchain
 
 Node ≥ 20, TypeScript strict, vitest, biome (lint+format), Taskfile.
+`.npmrc` sets `legacy-peer-deps` because tree-sitter grammar packages
+declare peer ranges older than the tree-sitter runtime. CI runs
+typecheck + lint + test + build on Ubuntu and Windows (`npm ci`).
 Commands: `npm run build|test|lint|format|typecheck`.

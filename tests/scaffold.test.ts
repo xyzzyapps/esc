@@ -21,4 +21,12 @@ describe("phase 0 scaffold", () => {
     expect(text).toContain("put flurb into x");
     expect(text).toContain("    ^");
   });
+
+  it("caret stays aligned when the source line is indented and gets trimmed", () => {
+    // column 9 is the 'f' of flurb on the original line (4 spaces of indent)
+    const err = new CompileError("bad", { line: 2, column: 9 }, "    put flurb into x");
+    const [, line, caret] = err.format().split("\n");
+    expect(line).toBe("  put flurb into x"); // pad for the line number + trimmed source
+    expect(caret).toBe("      ^"); // pad + 4 columns for "put "
+  });
 });

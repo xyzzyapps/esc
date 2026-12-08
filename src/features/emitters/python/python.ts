@@ -17,6 +17,9 @@ export class PythonEmitter extends BaseEmitter {
   readonly needsTypes = false;
 
   private needsMath = false;
+  private needsIdiv = false;
+  private needsMod = false;
+  private needsAppend = false;
 
   constructor() {
     super();
@@ -50,19 +53,23 @@ export class PythonEmitter extends BaseEmitter {
     switch (op) {
       case "intdiv": {
         // esc div truncates toward zero; Python // floors (MATRIX-OPERATORS §1 n.1)
-        return `int(${this.emitExpr(left)} / ${this.emitExpr(right)})`;
+        this.needsIdiv = true;
+        return `esc_idiv(${this.emitExpr(left)}, ${this.emitExpr(right)})`;
       }
       case "mod": {
         // sign-of-dividend remainder (MATRIX-OPERATORS §1 n.5)
+        this.needsMod = true;
         this.needsMath = true;
-        return `int(math.fmod(${this.emitExpr(left)}, ${this.emitExpr(right)}))`;
+        return `esc_mod(${this.emitExpr(left)}, ${this.emitExpr(right)})`;
       }
       case "coalesce": {
-        // a if a is not None else b  (MATRIX-OPERATORS §8; double-eval safe for
-        // identifiers; general expressions are hoisted by the type checker)
+        // a if a is not None else b (MATRIX-OPERATORS §8). Inline only when
+        // re-evaluating the left operand is safe; otherwise bind it once.
         const l = this.emitExpr(left, 2);
         const r = this.emitExpr(right, 2);
-        return `${l} if ${l} is not None else ${r}`;
+        if (this.isPure(left)) return `${l} if ${l} is not None else ${r}`;
+        const v = this.freshTemp("Co");
+        return `(lambda ${v}: ${v} if ${v} is not None else ${r})(${l})`;
       }
       default:
         return null;
@@ -254,9 +261,14 @@ export class PythonEmitter extends BaseEmitter {
   private emitPut(s: Stmt & { kind: "Put" }, w: CodeWriter): void {
     const target = this.emitExpr(s.target);
     const value = this.emitExpr(s.value);
-    if (s.mode === "into") w.line(`${target} = ${value}`);
-    else if (s.mode === "after") w.line(`${target} = ${target} + ${value}`);
-    else w.line(`${target} = ${value} + ${target}`);
+    if (s.mode === "into") {
+      w.line(`${target} = ${value}`);
+      return;
+    }
+    // put after/before: append/prepend for strings AND lists (MATRIX-CORE §3)
+    this.needsAppend = true;
+    const fn = s.mode === "after" ? "esc_append" : "esc_prepend";
+    w.line(`${target} = ${fn}(${target}, ${value})`);
   }
 
   private emitArith(s: Stmt & { kind: "Arith" }, w: CodeWriter): void {
@@ -350,6 +362,11 @@ export class PythonEmitter extends BaseEmitter {
     }
 
     let content = w.toString();
+    const helpers: string[] = [];
+    if (this.needsIdiv || this.needsMod) helpers.push(PY_IDIV);
+    if (this.needsMod) helpers.push(PY_MOD);
+    if (this.needsAppend) helpers.push(PY_APPEND);
+    if (helpers.length > 0) content = `${helpers.join("\n\n")}\n\n${content}`;
     if (this.needsMath) content = `import math\n\n${content}`;
     if (this.shim.length > 0) content = `${this.shim.join("\n")}\n\n${content}`;
     return [{ path: `${options?.baseName ?? "main"}.${this.extension}`, content }];
@@ -366,3 +383,32 @@ export class PythonEmitter extends BaseEmitter {
     w.close();
   }
 }
+
+/* Runtime shims for lowerings Python cannot express with native operators. */
+
+const PY_IDIV = `def esc_idiv(a, b):
+    """Truncating integer division (Python // floors)."""
+    if isinstance(a, int) and isinstance(b, int):
+        q = abs(a) // abs(b)
+        return q if (a < 0) == (b < 0) else -q
+    return int(a / b)`;
+
+const PY_MOD = `def esc_mod(a, b):
+    """Dividend-sign remainder (Python % keeps the divisor's sign)."""
+    if isinstance(a, int) and isinstance(b, int):
+        return a - esc_idiv(a, b) * b
+    return int(math.fmod(a, b))`;
+
+const PY_APPEND = `def esc_append(x, v):
+    """put after: append for lists, concatenate otherwise."""
+    if isinstance(x, list):
+        x.append(v)
+        return x
+    return x + v
+
+def esc_prepend(x, v):
+    """put before: prepend for lists, concatenate otherwise."""
+    if isinstance(x, list):
+        x.insert(0, v)
+        return x
+    return v + x`;

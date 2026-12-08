@@ -1,4 +1,7 @@
-# MATRIX-FUNCTIONS.md — Function/handler declarations, esc → 18 targets
+# MATRIX-FUNCTIONS.md — Function/handler declarations, esc → 20 targets
+
+Covers the original 18 targets in the tables below; Lua and R are specified
+in [MATRIX-PHASE7.md](MATRIX-PHASE7.md) §6.
 
 Normative. esc declares handlers:
 

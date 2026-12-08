@@ -35,6 +35,27 @@ describe("lexer", () => {
     expect(tokenize("3.5")[0]!.kind).toBe("RealLit");
     expect(tokenize("42")[0]!.kind).toBe("IntLit");
   });
+
+  it("supports line continuation with both LF and CRLF line endings", () => {
+    expect(tokenize("put 1 + \\\n 2 into x").map((t) => t.text)).toEqual([
+      "put",
+      "1",
+      "+",
+      "2",
+      "into",
+      "x",
+      "",
+    ]);
+    expect(tokenize("put 1 + \\\r\n 2 into x").map((t) => t.text)).toEqual([
+      "put",
+      "1",
+      "+",
+      "2",
+      "into",
+      "x",
+      "",
+    ]);
+  });
 });
 
 describe("parser: expressions and operators", () => {
@@ -172,6 +193,39 @@ describe("parser: statements and structure", () => {
 
   it("rejects assignment to non-targets", () => {
     expect(() => parseProgram("put 1 into f(2)")).toThrow(CompileError);
+  });
+
+  it("accepts index and member targets for assignment sugar", () => {
+    const p = parseProgram('d["k"] = 5\nr.name = 6');
+    const [a, b] = p.handlers[0]!.body;
+    expect(a!.kind).toBe("Assign");
+    expect(b!.kind).toBe("Assign");
+    if (a!.kind === "Assign") expect(a!.target.kind).toBe("Index");
+    if (b!.kind === "Assign") expect(b!.target.kind).toBe("Member");
+    roundTrip('d["k"] = 5\nr.name = 6');
+  });
+
+  it("keeps coercion expression statements parseable", () => {
+    roundTrip("put n as string into x\nx as integer");
+  });
+
+  it("rejects a mismatched end <handlerName>", () => {
+    expect(() => parseProgram("on foo\nend bar")).toThrow(/does not match handler 'foo'/);
+    expect(() => parseProgram("on foo\nend foo")).not.toThrow();
+  });
+
+  it("parses is not as the != operator", () => {
+    const p = parseProgram("put a is not b into x");
+    const put = p.handlers[0]!.body[0]!;
+    if (put.kind !== "Put") throw new Error("expected put");
+    expect(put.value).toMatchObject({ kind: "Binary", op: "!=" });
+    roundTrip("put a is not b into x");
+  });
+
+  it("suggests the nearest keyword for a misspelled statement word", () => {
+    expect(() => parseProgram("repaet 3 times\nend repeat")).toThrow(
+      /unknown word 'repaet' - did you mean 'repeat'\?/,
+    );
   });
 
   it("gives precise diagnostics", () => {

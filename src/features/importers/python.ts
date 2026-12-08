@@ -47,6 +47,11 @@ export class PythonImporter extends TargetImporter {
       if (n.type === "function_definition") {
         const nameNode = this.field(n, "name");
         if (nameNode) {
+          if (nameNode.text.startsWith("esc")) {
+            // reserved prefix: emitter scaffolding (runtime shims), not a handler
+            this.note("normalized", "module.import", `skipped emitter shim '${nameNode.text}'`);
+            continue;
+          }
           defNames.add(nameNode.text);
           defNodes.push({ name: nameNode.text, node: n });
         }
@@ -61,43 +66,57 @@ export class PythonImporter extends TargetImporter {
         // module-level annotated assignment = global declaration
         const inner = this.field(n, "expression") ?? this.nthNamed(n, 0);
         if (inner.type === "assignment" && this.field(inner, "type")) {
-          const left = this.field(inner, "left");
-          const value = this.field(inner, "right");
-          const type = this.field(inner, "type");
-          if (!left || left.type !== "identifier") {
-            return this.unmodeled("decl.global", "global declarations must be simple names", inner);
-          }
-          globals.push({
-            name: left.text,
-            pos: this.at(n),
-            ...(type ? { type: this.pyType(type) } : {}),
-            ...(value ? { init: this.expr(value) } : {}),
+          const g = this.tryOrSkip<Program["globals"][number] | null>(null, () => {
+            const left = this.field(inner, "left");
+            const value = this.field(inner, "right");
+            const type = this.field(inner, "type");
+            if (!left || left.type !== "identifier") {
+              this.unmodeled("decl.global", "global declarations must be simple names", inner);
+            }
+            const t = type ? this.pyType(type) : undefined;
+            const v = value ? this.expr(value) : undefined;
+            return {
+              name: left.text,
+              pos: this.at(n),
+              ...(t ? { type: t } : {}),
+              ...(v ? { init: v } : {}),
+            };
           });
+          if (g) globals.push(g);
           continue;
         }
       }
       if (n.type === "assignment" && this.field(n, "type")) {
         // (defensive: bare assignment node at module level)
-        const left = this.field(n, "left");
-        const value = this.field(n, "right");
-        const type = this.field(n, "type");
-        if (!left || left.type !== "identifier") {
-          return this.unmodeled("decl.global", "global declarations must be simple names", n);
-        }
-        globals.push({
-          name: left.text,
-          pos: this.at(n),
-          ...(type ? { type: this.pyType(type) } : {}),
-          ...(value ? { init: this.expr(value) } : {}),
+        const g = this.tryOrSkip<Program["globals"][number] | null>(null, () => {
+          const left = this.field(n, "left");
+          const value = this.field(n, "right");
+          const type = this.field(n, "type");
+          if (!left || left.type !== "identifier") {
+            this.unmodeled("decl.global", "global declarations must be simple names", n);
+          }
+          const t = type ? this.pyType(type) : undefined;
+          const v = value ? this.expr(value) : undefined;
+          return {
+            name: left.text,
+            pos: this.at(n),
+            ...(t ? { type: t } : {}),
+            ...(v ? { init: v } : {}),
+          };
         });
+        if (g) globals.push(g);
         continue;
       }
       // any other module-level statement belongs to an implicit main (tier B)
-      loose.push(this.stmt(n));
+      const st = this.tryOrSkip<Stmt | null>(null, () => this.stmt(n));
+      if (st) loose.push(st);
     }
 
     for (const { name, node } of defNodes) {
-      handlers.push(this.handler(node, name, name === entryCall));
+      const h = this.tryOrSkip<Handler | null>(null, () =>
+        this.handler(node, name, name === entryCall),
+      );
+      if (h) handlers.push(h);
     }
     if (loose.length > 0) {
       handlers.push({ name: "main", params: [], isMain: true, body: loose, pos: this.at(root) });
@@ -155,7 +174,8 @@ export class PythonImporter extends TargetImporter {
       const n = this.nthNamed(bodyNode, i);
       if (n.type === "comment") continue;
       if (n.type === "pass_statement") continue;
-      out.push(this.stmt(n));
+      const st = this.tryOrSkip<Stmt | null>(null, () => this.stmt(n));
+      if (st) out.push(st);
     }
     return out;
   }
@@ -605,6 +625,21 @@ export class PythonImporter extends TargetImporter {
       if (args.length !== 1)
         return this.unmodeled("read.input", "input() takes exactly one prompt argument", node);
       return { kind: "AskExpr", prompt: this.expr(this.pick(args, 0)), pos: this.at(node) };
+    }
+    // esc_idiv(a, b) / esc_mod(a, b): emitter shims for truncating div and
+    // dividend-sign mod (inverse of the Python backend helper preamble)
+    if (
+      fn.type === "identifier" &&
+      args.length === 2 &&
+      (fn.text === "esc_idiv" || fn.text === "esc_mod")
+    ) {
+      return {
+        kind: "Binary",
+        op: fn.text === "esc_idiv" ? "intdiv" : "mod",
+        left: this.expr(this.pick(args, 0)),
+        right: this.expr(this.pick(args, 1)),
+        pos: this.at(node),
+      };
     }
     // int(x) / float(x) / str(x) → coercions; int(a / b) → truncating div;
     // int(math.fmod(a, b)) → dividend-sign mod (emitter renderings)

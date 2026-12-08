@@ -22,6 +22,7 @@ export class CSharpEmitter extends CBraceEmitter {
     this.setOp("endsWith", { prec: 40, form: { kind: "method", name: "EndsWith" } });
     // C# strings concatenate with + (MATRIX-OPERATORS §2)
     this.setOp("concat", { prec: 60, form: { kind: "infix", token: "+", space: true } });
+    this.setOp("coalesce", { prec: 15, form: { kind: "infix", token: "??", space: true } });
   }
 
   private buildConfig(): CBraceConfig {

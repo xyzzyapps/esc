@@ -208,6 +208,15 @@ export class CEmitter extends CBraceEmitter {
         else w.line(`${prefix}_insert(${s.target.name}, 0, ${v});`);
         return;
       }
+      if (s.mode !== "into" && lt?.kind === "scalar" && lt.name === "string") {
+        // strings are immutable in C: after/before rebuild via esc_strcat
+        const t = s.target.name;
+        const v = this.cToStr(s.value);
+        w.line(
+          s.mode === "after" ? `${t} = esc_strcat(${t}, ${v});` : `${t} = esc_strcat(${v}, ${t});`,
+        );
+        return;
+      }
       if (s.mode === "into" && !lt) {
         // first put to an undeclared variable = declaration (C needs types);
         // register BEFORE rendering the value so nested reads resolve
@@ -453,6 +462,12 @@ export class CEmitter extends CBraceEmitter {
     if (e.kind === "IntLit") return `esc_int_to_str(${this.emitExpr(e)})`;
     if (e.kind === "RealLit") return `esc_real_to_str(${this.emitExpr(e)})`;
     if (e.kind === "BoolLit") return `((${this.emitExpr(e)}) ? "true" : "false")`;
+    if (e.kind === "AskExpr") return this.emitExpr(e); // esc_readline returns char*
+    if (e.kind === "Binary" && e.op === "concat") return this.emitExpr(e); // esc_strcat
+    if (e.kind === "Call") {
+      const t = this.handlerReturns.get(e.name);
+      if (t?.kind === "scalar" && t.name === "string") return this.emitExpr(e);
+    }
     if (e.kind === "Ident") {
       const t = this.typeEnv.get(e.name);
       if (t?.kind === "scalar") {

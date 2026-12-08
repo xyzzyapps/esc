@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import { getEmitter, registeredTargets } from "../src/features/emitters/registry.js";
 import { parseProgram } from "../src/features/parser/parser.js";
 
-const CORPUS = ["corpus/demo.esc", "corpus/fib.esc", "corpus/control.esc"];
+const CORPUS = ["corpus/demo.esc", "corpus/fib.esc", "corpus/control.esc", "corpus/dict.esc"];
 const UPDATE = process.env.ESC_UPDATE_GOLDENS === "1";
 
 describe("golden snapshots", () => {

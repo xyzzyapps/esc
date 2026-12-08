@@ -2,7 +2,9 @@
 
 Normative definition of the source language itself. This is what the
 lexer and parser implement, and what MATRIX-OPERATORS/TYPES/LOOPS/FUNCTIONS
-lower per target.
+lower per target. Target-specific deltas for Lua and R live in
+[MATRIX-PHASE7.md](MATRIX-PHASE7.md); the original 18 targets are covered by
+the other matrix documents.
 
 ## 1. Lexical rules
 
@@ -69,7 +71,9 @@ end sayHello
 
 1. esc indexes are ALWAYS 0-based. Matlab and WL are natively 1-based:
    the emitter adds 1 to every index expression (`xs[(i) + 1]`), with
-   the original expression parenthesized. The corpus tests this row
+   the original expression parenthesized. R and Lua are also 1-based;
+   their backends distinguish list indices (shifted) from dictionary keys
+   (raw) - see MATRIX-PHASE7.md §5. The corpus tests this row
    explicitly. Negative indices are a runtime-domain concern: esc
    forbids them statically only when provable; otherwise emitted as-is
    (native behavior applies).
@@ -113,6 +117,8 @@ member access `r.name`; record literals only with all fields specified.
 | WL | `Print[e]` | error ² |
 | M | `disp(e)` / `fprintf('%s\n', e)` | `input('p', 's')` |
 | OC | shim `esc_print` | shim `esc_readline` |
+| Lua | `print(e)` | shim `esc_ask("p")` (`io.write` + `io.read`) |
+| R | `print(e)` | `readline(prompt = "p")` |
 
 1. Node has no `prompt`; the JS/TS backend emits a shim that throws
    "ask not supported in this runtime" — grammatically valid, clearly

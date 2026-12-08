@@ -10,7 +10,7 @@ end
 print(best)
 local i = 0
 while not (i >= 5) do
-  v = matrix[i]
+  v = matrix[(i) + 1]
   if v == 4 then
     print("found at")
     print(i)

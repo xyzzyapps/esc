@@ -24,6 +24,7 @@ export class DartEmitter extends CBraceEmitter {
     // (MATRIX-OPERATORS §1 n.1, §2)
     this.setOp("concat", { prec: 60, form: { kind: "infix", token: "+", space: true } });
     this.setOp("intdiv", { prec: 70, form: { kind: "infix", token: "~/", space: true } });
+    this.setOp("coalesce", { prec: 15, form: { kind: "infix", token: "??", space: true } });
   }
 
   private buildConfig(): CBraceConfig {

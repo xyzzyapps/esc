@@ -178,8 +178,9 @@ export function tokenize(src: string): Token[] {
       advance();
       continue;
     }
-    if (c === "\\" && src[i + 1] === "\n") {
-      advance(2); // line continuation: swallow the newline entirely
+    if (c === "\\" && (src[i + 1] === "\n" || (src[i + 1] === "\r" && src[i + 2] === "\n"))) {
+      // line continuation: swallow the newline entirely (CRLF included)
+      advance(src[i + 1] === "\r" ? 3 : 2);
       continue;
     }
 

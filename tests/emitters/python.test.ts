@@ -36,10 +36,12 @@ describe("python backend: precedence-driven parens", () => {
     expect(emitPy("put s starts with pre into z")).toContain("z = s.startswith(pre)");
   });
 
-  it("lowers truncating div and fmod-based mod", () => {
+  it("lowers truncating div and dividend-sign mod through exact helpers", () => {
     const out = emitPy("put a div b into x\nput a mod b into y");
-    expect(out).toContain("x = int(a / b)");
-    expect(out).toContain("y = int(math.fmod(a, b))");
+    expect(out).toContain("x = esc_idiv(a, b)");
+    expect(out).toContain("y = esc_mod(a, b)");
+    expect(out).toContain("def esc_idiv(a, b):");
+    expect(out).toContain("def esc_mod(a, b):");
     expect(out.startsWith("import math")).toBe(true);
   });
 

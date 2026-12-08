@@ -1,4 +1,7 @@
-# MATRIX-OPERATORS.md — Operator mapping, esc → 18 target languages
+# MATRIX-OPERATORS.md — Operator mapping, esc → 20 target languages
+
+Covers the original 18 targets in the tables below; Lua and R are specified
+in [MATRIX-PHASE7.md](MATRIX-PHASE7.md) §1.
 
 This is a normative spec. Every esc operator MUST have exactly one lowering
 per target. Backends implement exactly what is written here; the test corpus
@@ -47,15 +50,17 @@ target (see Phase 3 shim policy).
 
 Caveats:
 
-1. Python `//` floors; esc `div` truncates, hence `int(a / b)`. For
-   |operands| > 2^53 the emitter switches to a sign-correct `//`-based form.
+1. Python `//` floors; esc `div` truncates. The backend emits
+   `esc_idiv(a, b)`: exact `abs(a) // abs(b)` with a sign correction for
+   integer operands (no binary64 round-trip), `int(a / b)` for reals.
 2. SQL integer division is dialect-dependent (SQLite truncates; PostgreSQL
    floors). The SQL backend emits `a / b` and documents the dialect; esc
    source relying on negative-`div` behavior is non-portable to SQL.
 3. CL: emitted as a shim function `(defun trunc (a b) ...)` in the preamble.
 4. WL `Quotient` floors; esc truncates, hence `IntegerPart[a/b]`.
-5. Python `%` takes the divisor's sign; `math.fmod` takes the dividend's.
-   Integer result forced with `int(...)`.
+5. Python `%` takes the divisor's sign. The backend emits `esc_mod(a, b)` =
+   `a - esc_idiv(a, b) * b` for integers (exact) and `int(math.fmod(a, b))`
+   for reals.
 6. PHP `%` already takes the dividend's sign; `fmod` is for reals. The
    emitter picks per operand type.
 7. SQLite `%` matches esc semantics.
@@ -190,7 +195,10 @@ else a`) or reports a compile-time error (see table).
 Double-evaluation rule (all targets): any desugar that duplicates an
 expression first hoists that expression into a fresh temporary in an
 enclosing statement position. Backends MUST NOT duplicate side-effectful
-or non-idempotent expressions.
+or non-idempotent expressions. Python, R and Lua satisfy this with
+single-evaluation lambdas/IIFEs for `or else` (MATRIX-PHASE7 §1); targets
+without a faithful coalesce emit a structured error instead of `??`.
+Targets with the native operator (JS, TS, C#, Dart, PHP, Swift) emit `??`.
 
 ## 9. Word-operator synonyms (parser-level, normalized before lowering)
 

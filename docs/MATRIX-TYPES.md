@@ -1,7 +1,9 @@
 # MATRIX-TYPES.md — Type system, literal syntax, and declaration syntax
 
 Normative. esc has 9 primitive/compound types. Every target receives a
-mapping for the type, its literal syntax, and its declaration syntax.
+mapping for the type, its literal syntax, and its declaration syntax. The
+original 18 targets are in the tables below; Lua and R are in
+[MATRIX-PHASE7.md](MATRIX-PHASE7.md) §2.
 
 ## 1. The esc type universe
 

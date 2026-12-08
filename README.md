@@ -48,8 +48,9 @@ for i in range(0, 10 + 1):
     print(fib(i))
 ```
 
-The C output compiles with gcc and runs correctly (verified in CI-style
-smoke testing):
+The C output compiles with gcc and runs correctly (asserted by
+`tests/c-smoke.test.ts`, which compiles and executes `corpus/fib.esc` when
+gcc is available):
 
 ```
 0 1 1 2 3 5 8 13 21 34 55
@@ -60,7 +61,7 @@ smoke testing):
 ```bash
 npm install
 npm run build      # tsc
-npm test           # vitest (229 tests + tree-sitter grammar validation)
+npm test           # vitest: unit, corpus, grammar, round-trip, CLI and gcc smoke
 npm run lint       # biome
 ```
 
@@ -71,6 +72,16 @@ npx tsx src/features/cli/main.ts <file.esc> -t <targets> [--out dir] [--list] [-
 # e.g.
 npx tsx src/features/cli/main.ts corpus/demo.esc -t python,rust,lua --out out
 ```
+
+Import target code back to English (and measure coverage):
+
+```bash
+npx tsx src/features/cli/main.ts mycode.py --from python
+npx tsx src/features/cli/main.ts a.py b.py --from python --report
+```
+
+`--report` prints the acceptance rate (100% of grammar-valid files) plus the
+unmodeled spans per concept id, so partial imports are visible, never silent.
 
 Targets with limited support (SQL: query/CTE subset only) fail with
 **structured compile-time errors** — never with invalid emitted code.
@@ -136,30 +147,49 @@ src/features/lexer/      tokens
 src/features/parser/     recursive descent + Pratt
 src/features/ir/         typed AST + round-trip printer
 src/features/concepts/   concept hub: packets, fidelity, normalization N
-src/features/importers/  target → esc (python, javascript, go)
+src/features/importers/  target → esc (python, javascript, go) + registry,
+                         batch coverage
 src/features/emitters/   base/ + one module per target + registry
 src/features/cli/        esc command line
+src/index.ts             public library entry point
 src/shared/              logger, diagnostics
 corpus/                  test programs
 scripts/                 golden generator, tree-sitter runner, import dumps
 tests/                   unit + conformance + corpus + grammar + round-trip
-docs/                    normative mapping matrices + CONCEPTS.md
+docs/                    normative mapping matrices (+ MATRIX-PHASE7.md for
+                         Lua/R) + CONCEPTS.md
 ```
 
 ## Adding a target
 
-A new target needs only a backend module and one `register()` call —
-no core changes. Lua and R were added exactly this way (see
-`tests/emitters/phase7.test.ts`).
+A new target needs a backend module, one `register()` call, an entry in the
+`TargetId` union (`emitters/emitter.ts`), and its matrix rows (or a section
+in MATRIX-PHASE7.md-style doc) — no core changes. Lua and R were added
+exactly this way (see `tests/emitters/phase7.test.ts`).
 
 ## Status
 
-v1.2: 20 targets, 251 tests green, concept-model hub (docs/CONCEPTS.md) with
-three round-trip importers — every corpus program emitted to python,
-javascript, and go re-imports IR-identically (tier A); unmodeled target
-constructs verbalize with flagged fidelity or structured errors (tier B).
-Plus v1.1: tree-sitter grammar harness, dictionary literals, C/OC shims.
-Known gaps are listed in SPEC.md §6 and TODO.md.
+v1.2 (hardened): 20 targets, 322 tests green, concept-model hub
+(docs/CONCEPTS.md) with three round-trip importers — every corpus program
+emitted to python, javascript, and go re-imports IR-identically (tier A);
+unmodeled target constructs verbalize with flagged fidelity or structured
+errors (tier B). Plus v1.1: tree-sitter grammar harness, dictionary
+literals, C/OC shims.
+
+Importer coverage is now 100% syntactic acceptance: any grammar-valid file
+imports without throwing (unmodeled spans are skipped and reported in
+tolerant mode; strict mode still raises), through the batch API
+(`importFiles`) exposed from the library entry point `src/index.ts`.
+
+The hardening pass fixed: R dictionary indexing, `not`, descending ranges
+and div/mod; Lua list indexing, div/mod, `not`-equivalent `!=`, string
+operators and nil-only coalesce; list `put after/before` on JS/TS/Python/
+Lua/R; exact Python integer div/mod; single-evaluation coalesce; CLI
+`--list`/target validation/shebang; packaging (`files`, `prepublishOnly`,
+dev-only grammars, `.npmrc`); caret alignment; CRLF continuation; `is not`
+as one operator; index/member assignment sugar; handler end-name checking;
+"did you mean" keyword suggestions. Known gaps are listed in SPEC.md §6 and
+TODO.md.
 
 ## Credits
 

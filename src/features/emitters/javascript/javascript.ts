@@ -14,12 +14,14 @@ export class JavaScriptEmitter extends CBraceEmitter {
   readonly needsTypes = false;
 
   private needsAsk = false;
+  private needsAppend = false;
 
   constructor() {
     super();
     this.configure(this.buildConfig());
     this.setOp("contains", { prec: 40, form: { kind: "method", name: "includes" } });
     this.setOp("concat", { prec: 60, form: { kind: "infix", token: "+", space: true } });
+    this.setOp("coalesce", { prec: 15, form: { kind: "infix", token: "??", space: true } });
   }
 
   private buildConfig(): CBraceConfig {
@@ -38,6 +40,12 @@ export class JavaScriptEmitter extends CBraceEmitter {
       timesHead: (i, n) => `for (let ${i} = 0; ${i} < ${n}; ${i}++)`,
       print: (e) => `console.log(${e});`,
       concatToken: "+",
+      appendForm: (target, value, mode) => {
+        this.needsAppend = true;
+        return mode === "after"
+          ? `escAppend(${target}, ${value})`
+          : `escPrepend(${target}, ${value})`;
+      },
       pow: (a, b) => `${a} ** ${b}`,
       divideForm: (x, v) => `${x} /= ${v}`,
       strOf: (e) => `String(${e})`,
@@ -146,6 +154,7 @@ export class JavaScriptEmitter extends CBraceEmitter {
     }
 
     let content = w.toString();
+    if (this.needsAppend) content = `${ESC_APPEND_SHIM}\n\n${content}`;
     if (this.needsAsk) {
       content =
         [
@@ -160,3 +169,16 @@ export class JavaScriptEmitter extends CBraceEmitter {
     return [{ path: `${options?.baseName ?? "main"}.${this.extension}`, content }];
   }
 }
+
+/** after/before on strings and arrays (list append must not stringify). */
+export const ESC_APPEND_SHIM = [
+  "// esc shim: put after/before works on strings and arrays",
+  "function escAppend(x, v) {",
+  "  if (Array.isArray(x)) { x.push(v); return x; }",
+  "  return x + v;",
+  "}",
+  "function escPrepend(x, v) {",
+  "  if (Array.isArray(x)) { x.unshift(v); return x; }",
+  "  return v + x;",
+  "}",
+].join("\n");

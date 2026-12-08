@@ -5,7 +5,7 @@
  * expressions. Word operators are matched as token sequences in the Pratt
  * loop; precedence follows MATRIX-OPERATORS.md §10.
  */
-import { CompileError } from "../../shared/diagnostics.js";
+import { CompileError, suggestWord } from "../../shared/diagnostics.js";
 import { log } from "../../shared/logger.js";
 import type {
   AssignTarget,
@@ -18,7 +18,7 @@ import type {
   Stmt,
 } from "../ir/nodes.js";
 import { typeHelpers } from "../ir/nodes.js";
-import { type Token, tokenize } from "../lexer/lexer.js";
+import { KEYWORDS, type Token, tokenize } from "../lexer/lexer.js";
 
 // Binding powers, tightest first (MATRIX-OPERATORS.md §10). Higher = tighter.
 const PREC = {
@@ -79,7 +79,13 @@ export class Parser {
 
   private expectKw(word: string): Token {
     if (!this.atKw(word)) {
-      throw new CompileError(`expected '${word}'`, this.peek().pos);
+      const t = this.peek();
+      const hint =
+        t.kind === "Keyword" || t.kind === "Ident" ? suggestWord(t.text, KEYWORDS) : undefined;
+      throw new CompileError(
+        `expected '${word}'${hint && hint !== word ? ` - did you mean '${hint}'?` : ""}`,
+        t.pos,
+      );
     }
     return this.next();
   }
@@ -174,9 +180,17 @@ export class Parser {
     this.expectLineEnd();
 
     const body = this.parseStmtBlock(new Set(["end"]));
-    // `end` or `end handlerName`
+    // `end` or `end handlerName` (the echoed name must match)
     this.expectKw("end");
-    if (this.at("Ident")) this.next(); // handler name echo; verify loosely
+    if (this.at("Ident")) {
+      const endTok = this.next();
+      if (endTok.text !== nameTok.text) {
+        throw new CompileError(
+          `end '${endTok.text}' does not match handler '${nameTok.text}'`,
+          endTok.pos,
+        );
+      }
+    }
     return {
       name: nameTok.text,
       params,
@@ -283,6 +297,21 @@ export class Parser {
   private parseStmt(): Stmt {
     const t = this.peek();
 
+    // A bare identifier followed by a literal can never start a valid
+    // statement - almost always a misspelled keyword (`repaet 3 times`).
+    if (
+      t.kind === "Ident" &&
+      (this.peek(1).kind === "IntLit" ||
+        this.peek(1).kind === "RealLit" ||
+        this.peek(1).kind === "StrLit")
+    ) {
+      const hint = suggestWord(t.text, KEYWORDS);
+      throw new CompileError(
+        `unknown word '${t.text}'${hint ? ` - did you mean '${hint}'?` : ""}`,
+        t.pos,
+      );
+    }
+
     if (this.atKw("put")) return this.parsePut();
     if (this.atKw("add") || this.atKw("subtract") || this.atKw("multiply") || this.atKw("divide")) {
       return this.parseArithCmd();
@@ -317,12 +346,25 @@ export class Parser {
       return { kind: "Answer", value: this.parseExpr(), pos: t.pos };
     }
 
-    // assignment sugar: Ident/Member/Index followed by single `=`
-    if (t.kind === "Ident" && this.peek(1).kind === "Punct" && this.peek(1).text === "=") {
-      const target = this.parsePostfixExpr();
-      this.next(); // consume `=`
-      const value = this.parseExpr();
-      return { kind: "Assign", target: target as AssignTarget, value, pos: t.pos };
+    // assignment sugar: Ident/Member/Index followed by a single `=`.
+    // Pre-parse the postfix chain so `d["k"] = v` and `obj.field = v` work,
+    // then either finish the assignment or continue the expression.
+    if (t.kind === "Ident") {
+      let first = this.parsePostfixExpr();
+      if (this.at("Punct", "=")) {
+        this.next(); // consume `=`
+        if (first.kind !== "Ident" && first.kind !== "Index" && first.kind !== "Member") {
+          throw new CompileError("this expression cannot be assigned to", first.pos);
+        }
+        const value = this.parseExpr();
+        return { kind: "Assign", target: first, value, pos: t.pos };
+      }
+      // postfix `as T` casts (normally consumed inside parseCoerce)
+      while (this.atKw("as")) {
+        const asTok = this.next();
+        first = { kind: "Coerce", expr: first, to: this.parseType(), pos: asTok.pos };
+      }
+      return { kind: "ExprStmt", expr: this.parseBinary(PREC.ifExpr, first), pos: t.pos };
     }
 
     // otherwise: expression statement (e.g. a handler call)
@@ -506,8 +548,8 @@ export class Parser {
     return this.parseBinary(PREC.ifExpr);
   }
 
-  private parseBinary(minPrec: number): Expr {
-    let left = this.parseUnary();
+  private parseBinary(minPrec: number, initial?: Expr): Expr {
+    let left = initial ?? this.parseUnary();
 
     for (;;) {
       const { op, prec, kind } = this.peekBinaryOp();
@@ -544,6 +586,7 @@ export class Parser {
       return { op: "<=", prec: PREC.compare, kind: "kw" };
     if (this.atKwSeq("is", "greater", "than")) return { op: ">", prec: PREC.compare, kind: "kw" };
     if (this.atKwSeq("is", "less", "than")) return { op: "<", prec: PREC.compare, kind: "kw" };
+    if (this.atKwSeq("is", "not")) return { op: "!=", prec: PREC.equality, kind: "kw" };
     if (this.atKwSeq("to", "the", "power", "of")) return { op: "pow", prec: PREC.pow, kind: "kw" };
     if (this.atKwSeq("starts", "with")) return { op: "startsWith", prec: PREC.compare, kind: "kw" };
     if (this.atKwSeq("ends", "with")) return { op: "endsWith", prec: PREC.compare, kind: "kw" };
@@ -616,6 +659,11 @@ export class Parser {
     }
     if (this.atKwSeq("is", "greater", "than") || this.atKwSeq("is", "less", "than")) {
       for (let k = 0; k < 3; k++) this.next();
+      return;
+    }
+    if (this.atKwSeq("is", "not")) {
+      this.next();
+      this.next();
       return;
     }
     if (this.atKwSeq("to", "the", "power", "of")) {

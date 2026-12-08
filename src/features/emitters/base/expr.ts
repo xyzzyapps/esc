@@ -55,6 +55,37 @@ export abstract class BaseEmitter implements EmitterContract {
   /** Accumulated shim preamble lines (emitted before the program body). */
   protected shim: string[] = [];
 
+  /** Best-effort static types for dynamic targets (R/Lua 1-based index lowering). */
+  protected readonly valueTypes = new Map<string, EscType>();
+
+  /** Record a variable's type from an annotation or an obvious literal init. */
+  protected noteValueType(name: string, type: EscType | undefined, init?: Expr): void {
+    if (type) {
+      this.valueTypes.set(name, type);
+      return;
+    }
+    if (this.valueTypes.has(name)) return;
+    if (init?.kind === "DictLit") {
+      this.valueTypes.set(name, {
+        kind: "dictionary",
+        key: { kind: "scalar", name: "missing" },
+        value: { kind: "scalar", name: "missing" },
+      });
+    } else if (init?.kind === "ListLit") {
+      this.valueTypes.set(name, { kind: "list", of: { kind: "scalar", name: "missing" } });
+    }
+  }
+
+  /** Copy of `env` for per-handler scoping (push), and restore (pop). */
+  protected snapshotValueTypes(): Map<string, EscType> {
+    return new Map(this.valueTypes);
+  }
+
+  protected restoreValueTypes(env: Map<string, EscType>): void {
+    this.valueTypes.clear();
+    for (const [k, v] of env) this.valueTypes.set(k, v);
+  }
+
   /** Counter for emitter temporaries (`esc` prefix is reserved in esc source). */
   private tempCounter = 0;
 
@@ -259,6 +290,33 @@ export abstract class BaseEmitter implements EmitterContract {
         return this.coercePrec();
       default:
         return PRIMARY;
+    }
+  }
+
+  /**
+   * True when re-emitting `e` is side-effect free, so a lowering may
+   * duplicate it (e.g. coalesce spelled as `l if l is not None else r`).
+   * Calls, `ask`, and literals that allocate stay impure on purpose.
+   */
+  protected isPure(e: Expr): boolean {
+    switch (e.kind) {
+      case "IntLit":
+      case "RealLit":
+      case "BoolLit":
+      case "StrLit":
+      case "MissingLit":
+      case "Ident":
+        return true;
+      case "Unary":
+        return this.isPure(e.operand);
+      case "Binary":
+        return this.isPure(e.left) && this.isPure(e.right);
+      case "Member":
+        return this.isPure(e.obj);
+      case "Index":
+        return this.isPure(e.base) && this.isPure(e.index);
+      default:
+        return false;
     }
   }
 

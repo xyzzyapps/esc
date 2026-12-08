@@ -2,28 +2,11 @@
  * Backend registry: TargetId → emitter factory. Phase 4 fills this;
  * Phase 7 adds lua/r to prove extensibility.
  */
-import type { Emitter, TargetId } from "./emitter.js";
-
-const factories = new Map<TargetId, () => Emitter>();
-
-export function register(target: TargetId, factory: () => Emitter): void {
-  factories.set(target, factory);
-}
-
-export function getEmitter(target: TargetId): Emitter {
-  const f = factories.get(target);
-  if (!f) throw new Error(`no backend registered for target '${target}'`);
-  return f();
-}
-
-export function registeredTargets(): TargetId[] {
-  return [...factories.keys()];
-}
-
 import { CEmitter } from "./c/c.js";
 import { CppEmitter } from "./cpp/cpp.js";
 import { CSharpEmitter } from "./csharp/csharp.js";
 import { DartEmitter } from "./dart/dart.js";
+import type { Emitter, TargetId } from "./emitter.js";
 import { GoEmitter } from "./go/go.js";
 import { HaskellEmitter } from "./haskell/haskell.js";
 import { JavaEmitter } from "./java/java.js";
@@ -40,6 +23,25 @@ import { RustEmitter } from "./rust/rust.js";
 import { SqlEmitter } from "./sql/sql.js";
 import { SwiftEmitter } from "./swift/swift.js";
 import { TypeScriptEmitter } from "./typescript/typescript.js";
+
+const factories = new Map<TargetId, () => Emitter>();
+
+export function register(target: TargetId, factory: () => Emitter): void {
+  factories.set(target, factory);
+}
+
+export function getEmitter(target: TargetId): Emitter {
+  const f = factories.get(target);
+  if (!f)
+    throw new Error(
+      `no backend registered for target '${target}'; registered: ${registeredTargets().join(", ")}`,
+    );
+  return f();
+}
+
+export function registeredTargets(): TargetId[] {
+  return [...factories.keys()];
+}
 
 register("python", () => new PythonEmitter());
 register("javascript", () => new JavaScriptEmitter());

@@ -1,3 +1,4 @@
+import type { SourcePos } from "../../shared/diagnostics.js";
 /**
  * Concept-model hub (v1.2 architecture, docs/CONCEPTS.md).
  *
@@ -23,6 +24,8 @@ export interface FidelityNote {
   /** Concept packet id, e.g. "loop.times" or "error.propagation". */
   concept: string;
   message: string;
+  /** Source position when the note refers to a specific span (1-based). */
+  pos?: SourcePos;
 }
 
 // ---------------------------------------------------------------------------
@@ -34,11 +37,10 @@ export interface ConceptPacket {
   summary: string;
   english: string;
   ir: string[];
-  targets: string[];
+  /** Targets with a faithful lowering; omitted = not annotated yet. */
+  targets?: string[];
   tier: Fidelity;
 }
-
-const ALL = (ts: string[]) => ts;
 
 /** Modeled concepts (tier exact/normalized). Mirrors CONCEPTS.md §2.1. */
 const MODELED: ConceptPacket[] = [
@@ -47,7 +49,6 @@ const MODELED: ConceptPacket[] = [
     summary: "arbitrary-precision integer",
     english: "42",
     ir: ["IntLit"],
-    targets: ALL([]),
     tier: "exact",
   },
   {
@@ -55,7 +56,6 @@ const MODELED: ConceptPacket[] = [
     summary: "binary64 real",
     english: "3.5",
     ir: ["RealLit"],
-    targets: ALL([]),
     tier: "exact",
   },
   {
@@ -63,7 +63,6 @@ const MODELED: ConceptPacket[] = [
     summary: "boolean",
     english: "true / false",
     ir: ["BoolLit"],
-    targets: ALL([]),
     tier: "exact",
   },
   {
@@ -71,7 +70,6 @@ const MODELED: ConceptPacket[] = [
     summary: "immutable string",
     english: '"..."',
     ir: ["StrLit"],
-    targets: ALL([]),
     tier: "exact",
   },
   {
@@ -79,7 +77,6 @@ const MODELED: ConceptPacket[] = [
     summary: "missing value",
     english: "missing",
     ir: ["MissingLit"],
-    targets: ALL([]),
     tier: "exact",
   },
   {
@@ -87,7 +84,6 @@ const MODELED: ConceptPacket[] = [
     summary: "ordered list",
     english: "[a, b, c]",
     ir: ["ListLit"],
-    targets: ALL([]),
     tier: "exact",
   },
   {
@@ -95,7 +91,6 @@ const MODELED: ConceptPacket[] = [
     summary: "key→value dictionary",
     english: "{K: V}",
     ir: ["DictLit"],
-    targets: ALL([]),
     tier: "exact",
   },
   {
@@ -103,7 +98,6 @@ const MODELED: ConceptPacket[] = [
     summary: "record with named fields",
     english: "make record f v",
     ir: ["RecordLit"],
-    targets: ALL([]),
     tier: "exact",
   },
   {
@@ -111,7 +105,6 @@ const MODELED: ConceptPacket[] = [
     summary: "+ - *",
     english: "a + b",
     ir: ["Binary"],
-    targets: ALL([]),
     tier: "exact",
   },
   {
@@ -119,7 +112,6 @@ const MODELED: ConceptPacket[] = [
     summary: "real divide / truncating div",
     english: "a divide b / a div b",
     ir: ["Binary"],
-    targets: ALL([]),
     tier: "exact",
   },
   {
@@ -127,7 +119,6 @@ const MODELED: ConceptPacket[] = [
     summary: "dividend-sign remainder",
     english: "a mod b",
     ir: ["Binary"],
-    targets: ALL([]),
     tier: "exact",
   },
   {
@@ -135,7 +126,6 @@ const MODELED: ConceptPacket[] = [
     summary: "right-assoc power",
     english: "a ^ b",
     ir: ["Binary"],
-    targets: ALL([]),
     tier: "exact",
   },
   {
@@ -143,7 +133,6 @@ const MODELED: ConceptPacket[] = [
     summary: "string concatenation",
     english: "a & b",
     ir: ["Binary"],
-    targets: ALL([]),
     tier: "exact",
   },
   {
@@ -151,7 +140,6 @@ const MODELED: ConceptPacket[] = [
     summary: "contains / starts with / ends with",
     english: "s contains t",
     ir: ["Binary"],
-    targets: ALL([]),
     tier: "exact",
   },
   {
@@ -159,7 +147,6 @@ const MODELED: ConceptPacket[] = [
     summary: "band bor bxor bnot shl shr",
     english: "a band b",
     ir: ["Binary", "Unary"],
-    targets: ALL([]),
     tier: "exact",
   },
   {
@@ -167,7 +154,6 @@ const MODELED: ConceptPacket[] = [
     summary: "is / is not / less / greater",
     english: "a is less than b",
     ir: ["Binary"],
-    targets: ALL([]),
     tier: "exact",
   },
   {
@@ -175,7 +161,6 @@ const MODELED: ConceptPacket[] = [
     summary: "and / or / not",
     english: "a and b",
     ir: ["Binary", "Unary"],
-    targets: ALL([]),
     tier: "exact",
   },
   {
@@ -183,7 +168,6 @@ const MODELED: ConceptPacket[] = [
     summary: "missing-coalesce",
     english: "a otherwise b",
     ir: ["Binary"],
-    targets: ALL([]),
     tier: "exact",
   },
   {
@@ -191,7 +175,6 @@ const MODELED: ConceptPacket[] = [
     summary: "explicit coercion",
     english: "x as integer",
     ir: ["Coerce"],
-    targets: ALL([]),
     tier: "exact",
   },
   {
@@ -199,7 +182,6 @@ const MODELED: ConceptPacket[] = [
     summary: "line input",
     english: 'ask "prompt"',
     ir: ["AskExpr"],
-    targets: ALL([]),
     tier: "exact",
   },
   {
@@ -207,7 +189,6 @@ const MODELED: ConceptPacket[] = [
     summary: "index / member read",
     english: "xs[i] / obj.f",
     ir: ["Index", "Member"],
-    targets: ALL([]),
     tier: "exact",
   },
   {
@@ -215,7 +196,6 @@ const MODELED: ConceptPacket[] = [
     summary: "conditional expression",
     english: "if c then a else b",
     ir: ["IfExpr"],
-    targets: ALL([]),
     tier: "exact",
   },
   {
@@ -223,7 +203,6 @@ const MODELED: ConceptPacket[] = [
     summary: "put into / after / before",
     english: "put v into x",
     ir: ["Put"],
-    targets: ALL([]),
     tier: "exact",
   },
   {
@@ -231,7 +210,6 @@ const MODELED: ConceptPacket[] = [
     summary: "add/subtract/multiply/divide into",
     english: "add v to x",
     ir: ["Arith"],
-    targets: ALL([]),
     tier: "normalized",
   },
   {
@@ -239,7 +217,6 @@ const MODELED: ConceptPacket[] = [
     summary: "if / else if / else",
     english: "if c ... end if",
     ir: ["If"],
-    targets: ALL([]),
     tier: "exact",
   },
   {
@@ -247,7 +224,6 @@ const MODELED: ConceptPacket[] = [
     summary: "inclusive counted range",
     english: "repeat with i = a to b [by s]",
     ir: ["RepeatRange"],
-    targets: ALL([]),
     tier: "exact",
   },
   {
@@ -255,7 +231,6 @@ const MODELED: ConceptPacket[] = [
     summary: "repeat n times (sugar for loop.range)",
     english: "repeat n times",
     ir: ["RepeatTimes"],
-    targets: ALL([]),
     tier: "normalized",
   },
   {
@@ -263,7 +238,6 @@ const MODELED: ConceptPacket[] = [
     summary: "repeat while / until / forever",
     english: "repeat while c",
     ir: ["RepeatWhile", "RepeatUntil", "RepeatForever"],
-    targets: ALL([]),
     tier: "normalized",
   },
   {
@@ -271,7 +245,6 @@ const MODELED: ConceptPacket[] = [
     summary: "for-each over a list",
     english: "repeat with x in xs",
     ir: ["RepeatIn"],
-    targets: ALL([]),
     tier: "exact",
   },
   {
@@ -279,7 +252,6 @@ const MODELED: ConceptPacket[] = [
     summary: "exit / next repeat",
     english: "exit repeat",
     ir: ["ExitRepeat", "NextRepeat"],
-    targets: ALL([]),
     tier: "exact",
   },
   {
@@ -287,7 +259,6 @@ const MODELED: ConceptPacket[] = [
     summary: "typed local declaration",
     english: "local x as T = v",
     ir: ["LocalDecl"],
-    targets: ALL([]),
     tier: "exact",
   },
   {
@@ -295,7 +266,6 @@ const MODELED: ConceptPacket[] = [
     summary: "typed global declaration",
     english: "global x as T = v",
     ir: ["GlobalUse"],
-    targets: ALL([]),
     tier: "exact",
   },
   {
@@ -303,7 +273,6 @@ const MODELED: ConceptPacket[] = [
     summary: "return / exit handler",
     english: "return v",
     ir: ["Return", "ExitHandler"],
-    targets: ALL([]),
     tier: "exact",
   },
   {
@@ -311,7 +280,6 @@ const MODELED: ConceptPacket[] = [
     summary: "print a value",
     english: "answer v",
     ir: ["Answer"],
-    targets: ALL([]),
     tier: "exact",
   },
   {
@@ -319,7 +287,6 @@ const MODELED: ConceptPacket[] = [
     summary: "handler (function) declaration",
     english: "on name p as T ... end name",
     ir: ["Handler"],
-    targets: ALL([]),
     tier: "exact",
   },
 ];
@@ -331,7 +298,6 @@ const UNMODELED: ConceptPacket[] = [
     summary: "concurrent execution",
     english: "(not yet sayable)",
     ir: [],
-    targets: [],
     tier: "unmodeled",
   },
   {
@@ -339,7 +305,6 @@ const UNMODELED: ConceptPacket[] = [
     summary: "pointers / references",
     english: "(not yet sayable)",
     ir: [],
-    targets: [],
     tier: "unmodeled",
   },
   {
@@ -347,7 +312,6 @@ const UNMODELED: ConceptPacket[] = [
     summary: "exceptions / results / panics",
     english: "(not yet sayable)",
     ir: [],
-    targets: [],
     tier: "unmodeled",
   },
   {
@@ -355,7 +319,6 @@ const UNMODELED: ConceptPacket[] = [
     summary: "first-class functions with capture",
     english: "(not yet sayable)",
     ir: [],
-    targets: [],
     tier: "unmodeled",
   },
   {
@@ -363,7 +326,6 @@ const UNMODELED: ConceptPacket[] = [
     summary: "parametric polymorphism",
     english: "(not yet sayable)",
     ir: [],
-    targets: [],
     tier: "unmodeled",
   },
   {
@@ -371,7 +333,6 @@ const UNMODELED: ConceptPacket[] = [
     summary: "interpolated strings",
     english: "(normalizes to op.concat)",
     ir: [],
-    targets: [],
     tier: "unmodeled",
   },
   {
@@ -379,7 +340,6 @@ const UNMODELED: ConceptPacket[] = [
     summary: "custom iteration protocols",
     english: "(not yet sayable)",
     ir: [],
-    targets: [],
     tier: "unmodeled",
   },
   {
@@ -387,7 +347,6 @@ const UNMODELED: ConceptPacket[] = [
     summary: "multi-file modules",
     english: "(not yet sayable)",
     ir: [],
-    targets: [],
     tier: "unmodeled",
   },
 ];
@@ -448,32 +407,33 @@ export function stripPosExpr(e: Expr): Bare<Expr> {
 function foldBinary(op: string, l: Expr, r: Expr): Expr | null {
   if (l.kind !== "IntLit" && l.kind !== "RealLit") return null;
   if (r.kind !== "IntLit" && r.kind !== "RealLit") return null;
+  const pos = l.pos;
   if (l.kind === "IntLit" && r.kind === "IntLit") {
     const a = l.value;
     const b = r.value;
     switch (op) {
       case "+":
-        return { kind: "IntLit", value: a + b } as never;
+        return { kind: "IntLit", value: a + b, pos };
       case "-":
-        return { kind: "IntLit", value: a - b } as never;
+        return { kind: "IntLit", value: a - b, pos };
       case "*":
-        return { kind: "IntLit", value: a * b } as never;
+        return { kind: "IntLit", value: a * b, pos };
       case "intdiv":
         if (b === 0n) return null;
-        return { kind: "IntLit", value: a / b } as never; // BigInt / truncates toward zero
+        return { kind: "IntLit", value: a / b, pos }; // BigInt / truncates toward zero
       case "mod":
         if (b === 0n) return null;
-        return { kind: "IntLit", value: a % b } as never; // BigInt % has dividend sign
+        return { kind: "IntLit", value: a % b, pos }; // BigInt % has dividend sign
       default:
         return null;
     }
   }
   // mixed/real: only realdiv folds (exact in binary64 for the cases we emit)
   if (op === "realdiv") {
-    const a = Number(l.kind === "IntLit" ? l.value : l.value);
-    const b = Number(r.kind === "IntLit" ? r.value : r.value);
+    const a = Number(l.value);
+    const b = Number(r.value);
     if (b === 0) return null;
-    return { kind: "RealLit", value: a / b } as never;
+    return { kind: "RealLit", value: a / b, pos };
   }
   return null;
 }
@@ -661,7 +621,7 @@ export function sameProgram(a: Program, b: Program): boolean {
 }
 
 /** Deterministic JSON: sorted keys, pos dropped, bigints stringified. */
-function stableString(v: unknown): string {
+export function stableString(v: unknown): string {
   if (v === null || v === undefined) return "null";
   if (typeof v === "bigint") return `"${v.toString()}n"`;
   if (Array.isArray(v)) return `[${v.map(stableString).join(",")}]`;

@@ -44,7 +44,10 @@ export class JavaScriptImporter extends TargetImporter {
       }
       if (n.type === "variable_declaration" || n.type === "lexical_declaration") {
         // module-level `let x = v;` = global declaration
-        for (const d of this.declarators(n)) {
+        const decls = this.tryOrSkip<{ name: string; init: Expr | undefined }[]>([], () =>
+          this.declarators(n),
+        );
+        for (const d of decls) {
           globals.push({
             name: d.name,
             pos: this.at(n),
@@ -53,11 +56,15 @@ export class JavaScriptImporter extends TargetImporter {
         }
         continue;
       }
-      loose.push(this.stmt(n));
+      const st = this.tryOrSkip<Stmt | null>(null, () => this.stmt(n));
+      if (st) loose.push(st);
     }
 
     for (const { name, node } of defNodes) {
-      handlers.push(this.handler(node, name, name === entryCall));
+      const h = this.tryOrSkip<Handler | null>(null, () =>
+        this.handler(node, name, name === entryCall),
+      );
+      if (h) handlers.push(h);
     }
     if (loose.length > 0) {
       handlers.push({ name: "main", params: [], isMain: true, body: loose, pos: this.at(root) });
@@ -100,7 +107,8 @@ export class JavaScriptImporter extends TargetImporter {
       const n = this.nthNamed(bodyNode, i);
       if (n.type === "comment") continue;
       if (n.type === "empty_statement") continue;
-      out.push(this.stmt(n));
+      const st = this.tryOrSkip<Stmt | null>(null, () => this.stmt(n));
+      if (st) out.push(st);
     }
     return out;
   }

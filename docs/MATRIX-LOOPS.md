@@ -1,4 +1,7 @@
-# MATRIX-LOOPS.md — Loop constructs, esc → 18 target languages
+# MATRIX-LOOPS.md — Loop constructs, esc → 20 target languages
+
+Covers the original 18 targets in the tables below; Lua and R are specified
+in [MATRIX-PHASE7.md](MATRIX-PHASE7.md) §4.
 
 Normative. esc has 6 loop forms plus 2 control statements. Every target
 implements every cell (or reports a defined compile-time error, SQL only).

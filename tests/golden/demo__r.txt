@@ -1,4 +1,20 @@
 --- main.R
+# esc shim: truncating integer division (R %/% floors)
+esc_idiv <- function(a, b) {
+  q <- a %/% b
+  ifelse(a %% b != 0 & (a < 0) != (b < 0), q + 1, q)
+}
+
+# esc shim: dividend-sign remainder (R %% keeps the divisor's sign)
+esc_mod <- function(a, b) a - esc_idiv(a, b) * b
+
+# esc shim: inclusive range that runs zero times when the direction is exhausted
+# (R seq() counts the other way when from > to)
+esc_seq <- function(from, to, by = 1) {
+  if (by == 0 || (to - from) * by < 0) return(integer(0))
+  seq(from = from, to = to, by = by)
+}
+
 counter <- 0
 
 sumTo <- function(n) {
@@ -11,8 +27,8 @@ sumTo <- function(n) {
 
 who <- readline(prompt = "your name? ")
 print(paste0("hello, ", who))
-for (i in seq(from = 1, to = 10)) {
-  if (i %% 2 == 0) {
+for (i in esc_seq(from = 1, to = 10)) {
+  if (esc_mod(i, 2) == 0) {
     next
   }
   counter <- counter + i
@@ -35,8 +51,8 @@ if (grepl("b", s, fixed = TRUE)) {
     print("nothing")
 }
 p <- 2 ^ 10
-q <- 7 %/% 2
-r <- 7 %% 2
+q <- esc_idiv(7, 2)
+r <- esc_mod(7, 2)
 print(p)
 print(q)
 print(r)

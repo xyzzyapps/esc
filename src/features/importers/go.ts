@@ -31,7 +31,8 @@ export class GoImporter extends TargetImporter {
         continue;
       }
       if (n.type === "var_declaration") {
-        for (const spec of this.varSpecs(n)) {
+        const specs = this.tryOrSkip<{ name: string; init?: Expr }[]>([], () => this.varSpecs(n));
+        for (const spec of specs) {
           globals.push({
             name: spec.name,
             pos: this.at(n),
@@ -40,7 +41,8 @@ export class GoImporter extends TargetImporter {
         }
         continue;
       }
-      loose.push(this.stmt(n));
+      const st = this.tryOrSkip<Stmt | null>(null, () => this.stmt(n));
+      if (st) loose.push(st);
     }
     if (loose.length > 0) {
       handlers.push({ name: "main", params: [], isMain: true, body: loose, pos: this.at(root) });
@@ -122,7 +124,8 @@ export class GoImporter extends TargetImporter {
           walk(n); // Go nests statements in statement_list
           continue;
         }
-        out.push(this.stmt(n));
+        const st = this.tryOrSkip<Stmt | null>(null, () => this.stmt(n));
+        if (st) out.push(st);
       }
     };
     walk(bodyNode);

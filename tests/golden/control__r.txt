@@ -9,7 +9,7 @@ for (x in matrix) {
 print(best)
 i <- 0
 while (!(i >= 5)) {
-  v <- matrix[(i) + 1]
+  v <- matrix[[(i) + 1]]
   if (v == 4) {
     print("found at")
     print(i)

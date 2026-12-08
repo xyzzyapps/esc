@@ -36,6 +36,11 @@ export interface CBraceConfig {
   print: (e: string) => string;
   /** concat token for `after`/`before` put (string context). */
   concatToken: string;
+  /**
+   * Optional list/string-aware `after`/`before` lowering: returns the RHS for
+   * `target = <rhs>`. Defaults to `target <concatToken> value`.
+   */
+  appendForm?: (target: string, value: string, mode: "after" | "before") => string;
   /** real-power lowering. */
   pow: (a: string, b: string) => string;
   /** cast-to-real for `divide x by v` on integer targets. */
@@ -79,7 +84,13 @@ export abstract class CBraceEmitter extends BaseEmitter implements EmitterIface 
     this.setOp("contains", { prec: 40, form: { kind: "method", name: "contains" } });
     this.setOp("startsWith", { prec: 40, form: { kind: "method", name: "startsWith" } });
     this.setOp("endsWith", { prec: 40, form: { kind: "method", name: "endsWith" } });
-    this.setOp("coalesce", { prec: 15, form: { kind: "infix", token: "??", space: true } });
+    this.setOp("coalesce", {
+      prec: 15,
+      form: {
+        kind: "unsupported",
+        reason: "no null-coalescing operator on this target (MATRIX-OPERATORS §8)",
+      },
+    });
     this.setUnary("bnot", { prec: 90, form: { kind: "prefix", token: "~" } });
   }
 
@@ -244,9 +255,15 @@ export abstract class CBraceEmitter extends BaseEmitter implements EmitterIface 
   private emitPut(s: Stmt & { kind: "Put" }, w: CodeWriter): void {
     const target = this.emitExpr(s.target);
     const value = this.emitExpr(s.value);
-    if (s.mode === "into") w.line(`${target} = ${value};`);
-    else if (s.mode === "after")
-      w.line(`${target} = ${target} ${this.config.concatToken} ${value};`);
+    if (s.mode === "into") {
+      w.line(`${target} = ${value};`);
+      return;
+    }
+    if (this.config.appendForm) {
+      w.line(`${target} = ${this.config.appendForm(target, value, s.mode)};`);
+      return;
+    }
+    if (s.mode === "after") w.line(`${target} = ${target} ${this.config.concatToken} ${value};`);
     else w.line(`${target} = ${value} ${this.config.concatToken} ${target};`);
   }
 

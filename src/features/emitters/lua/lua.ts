@@ -3,8 +3,9 @@
  * matrix + emitter framework, no core changes).
  *
  * MATRIX deltas: `^` power is native; bitwise ops native since 5.3;
- * math.fmod for dividend-sign mod; `..` concat; goto-continue (Lua has no
- * continue); ternary via the `(c and {a} or {b})[1]` idiom; 1-based ipairs.
+ * div/mod through `esc_idiv`/`esc_mod` shims (Lua `//` and `%` floor);
+ * `..` concat; goto-continue (Lua has no continue); ternary via the
+ * `(c and {a} or {b})[1]` idiom; 1-based ipairs.
  */
 import type { BinaryOp, EscType, Expr, Program, Stmt, UnaryOp } from "../../ir/nodes.js";
 import { typeName } from "../../ir/nodes.js";
@@ -17,25 +18,99 @@ export class LuaEmitter extends BaseEmitter {
   readonly extension = "lua";
   readonly needsTypes = false;
 
+  private shims = new Set<"idiv" | "mod">();
+
   constructor() {
     super();
     this.setOp("pow", { prec: 80, right: true, form: { kind: "infix", token: "^", space: true } });
     this.setOp("concat", { prec: 60, form: { kind: "infix", token: "..", space: true } });
-    this.setOp("intdiv", { prec: 70, form: { kind: "infix", token: "//", space: true } });
-    this.setOp("mod", { prec: 70, form: { kind: "call", name: "math.fmod" } });
+    this.setOp("intdiv", { prec: 70, form: { kind: "call", name: "esc_idiv" } });
+    this.setOp("mod", { prec: 70, form: { kind: "call", name: "esc_mod" } });
     this.setOp("band", { prec: 25, form: { kind: "infix", token: "&", space: true } });
     this.setOp("bor", { prec: 25, form: { kind: "infix", token: "|", space: true } });
     this.setOp("bxor", { prec: 25, form: { kind: "infix", token: "~", space: true } });
     this.setOp("shl", { prec: 55, form: { kind: "infix", token: "<<", space: true } });
     this.setOp("shr", { prec: 55, form: { kind: "infix", token: ">>", space: true } });
+    this.setOp("!=", { prec: 30, form: { kind: "infix", token: "~=", space: true } });
     this.setOp("and", { prec: 20, form: { kind: "infix", token: "and", space: true } });
     this.setOp("or", { prec: 15, form: { kind: "infix", token: "or", space: true } });
-    this.setOp("coalesce", { prec: 15, form: { kind: "infix", token: "or", space: true } });
     this.setUnary("bnot", { prec: 90, form: { kind: "prefix", token: "~", space: false } });
+  }
+
+  protected override emitBinaryOpCustom(op: BinaryOp, left: Expr, right: Expr): string | null {
+    const l = this.emitExpr(left, 0);
+    const r = this.emitExpr(right, 0);
+    switch (op) {
+      case "intdiv":
+        this.shims.add("idiv");
+        return `esc_idiv(${l}, ${r})`;
+      case "mod":
+        this.shims.add("idiv");
+        this.shims.add("mod");
+        return `esc_mod(${l}, ${r})`;
+      case "contains":
+        return `(string.find(${l}, ${r}, 1, true) ~= nil)`;
+      case "startsWith":
+        return `(string.sub(${l}, 1, #${r}) == ${r})`;
+      case "endsWith":
+        return `(string.sub(${l}, -#${r}) == ${r})`;
+      case "coalesce":
+        // `a or b` is wrong: false is falsy in Lua, but only nil is missing.
+        // The IIFE evaluates the left once and the right lazily.
+        return `(function(escV) if escV == nil then return ${r} else return escV end end)(${l})`;
+      default:
+        return null;
+    }
   }
 
   protected override realLiteral(v: number): string {
     return Number.isInteger(v) ? `${v}.0` : String(v);
+  }
+
+  /** Lua tables are 1-based: shift list indices, keep dictionary keys raw. */
+  protected override indexRead(e: Expr & { kind: "Index" }): string {
+    if (e.base.kind === "Ident") {
+      const t = this.valueTypes.get(e.base.name);
+      const idx = this.emitExpr(e.index);
+      if (t?.kind === "dictionary") return `${e.base.name}[${idx}]`;
+      if (t?.kind === "list") return `${e.base.name}[(${idx}) + 1]`;
+    }
+    return super.indexRead(e);
+  }
+
+  /** Indexed put/assign with the same list-vs-dictionary split. */
+  private emitIndexedAssign(
+    target: Expr,
+    value: Expr,
+    w: CodeWriter,
+    mode: "into" | "after" | "before",
+  ): boolean {
+    if (target.kind === "Index" && target.base.kind === "Ident") {
+      const base = target.base.name;
+      const bt = this.valueTypes.get(base);
+      const v = this.emitExpr(value, 0);
+      if (bt?.kind === "dictionary") {
+        w.line(`${base}[${this.emitExpr(target.index)}] = ${v}`);
+        return true;
+      }
+      if (bt?.kind === "list") {
+        if (mode === "into") w.line(`${base}[(${this.emitExpr(target.index)}) + 1] = ${v}`);
+        else if (mode === "after") w.line(`table.insert(${base}, ${v})`);
+        else w.line(`table.insert(${base}, 1, ${v})`);
+        return true;
+      }
+    }
+    if (target.kind === "Ident") {
+      const t = this.valueTypes.get(target.name);
+      if (t?.kind === "list" && mode !== "into") {
+        const v = this.emitExpr(value, 0);
+        if (mode === "after") w.line(`table.insert(${target.name}, ${v})`);
+        else w.line(`table.insert(${target.name}, 1, ${v})`);
+        return true;
+      }
+      if (mode === "into") this.noteValueType(target.name, undefined, value);
+    }
+    return false;
   }
 
   protected override missingLiteral(): string {
@@ -115,6 +190,7 @@ export class LuaEmitter extends BaseEmitter {
   protected emitStmt(s: Stmt, w: CodeWriter): void {
     switch (s.kind) {
       case "Put": {
+        if (this.emitIndexedAssign(s.target, s.value, w, s.mode)) break;
         const target = this.emitExpr(s.target, 0);
         const value = this.emitExpr(s.value, 0);
         if (s.mode === "into") w.line(`${target} = ${value}`);
@@ -131,12 +207,15 @@ export class LuaEmitter extends BaseEmitter {
         break;
       }
       case "Assign":
-        w.line(`${this.emitExpr(s.target, 0)} = ${this.emitExpr(s.value, 0)}`);
+        if (!this.emitIndexedAssign(s.target, s.value, w, "into")) {
+          w.line(`${this.emitExpr(s.target, 0)} = ${this.emitExpr(s.value, 0)}`);
+        }
         break;
       case "If":
         this.emitIf(s, w);
         break;
       case "RepeatRange":
+        this.valueTypes.set(s.varName, { kind: "scalar", name: "integer" });
         w.open(
           `for ${s.varName} = ${this.emitExpr(s.from)}, ${this.emitExpr(s.to)}${s.step ? `, ${this.emitExpr(s.step)}` : ""} do`,
         );
@@ -144,12 +223,15 @@ export class LuaEmitter extends BaseEmitter {
         w.line("::continue::");
         w.close("end");
         break;
-      case "RepeatIn":
+      case "RepeatIn": {
+        const lt = s.list.kind === "Ident" ? this.valueTypes.get(s.list.name) : undefined;
+        if (lt?.kind === "list") this.valueTypes.set(s.varName, lt.of);
         w.open(`for _, ${s.varName} in ipairs(${this.emitExpr(s.list)}) do`);
         this.emitBody(s.body, w);
         w.line("::continue::");
         w.close("end");
         break;
+      }
       case "RepeatTimes":
         w.open(`for escI = 1, ${this.emitExpr(s.count)} do`);
         this.emitBody(s.body, w);
@@ -181,6 +263,7 @@ export class LuaEmitter extends BaseEmitter {
         w.line("goto continue");
         break;
       case "LocalDecl":
+        this.noteValueType(s.name, s.type, s.init);
         if (s.init) w.line(`local ${s.name} = ${this.emitExpr(s.init, 0)}`);
         else w.line(`local ${s.name}`);
         break;
@@ -225,34 +308,61 @@ export class LuaEmitter extends BaseEmitter {
     const others = program.handlers.filter((h) => !h.isMain);
 
     for (const g of program.globals) {
+      this.noteValueType(g.name, g.type, g.init);
       const init = g.init
         ? this.emitExpr(g.init, 0)
         : this.zeroValue(g.type ?? { kind: "scalar", name: "missing" });
       w.line(`${g.name} = ${init}`);
     }
     if (program.globals.length > 0) w.blank();
+    const globalEnv = this.snapshotValueTypes();
 
     for (const h of others) {
+      this.restoreValueTypes(globalEnv);
+      for (const p of h.params) if (p.type) this.valueTypes.set(p.name, p.type);
       const params = h.params.map((p) => p.name).join(", ");
       w.open(`function ${h.name}(${params})`);
       this.emitBody(h.body, w);
       w.close("end");
       w.blank();
     }
-    if (main) this.emitBody(main.body, w);
+    if (main) {
+      this.restoreValueTypes(globalEnv);
+      this.emitBody(main.body, w);
+    }
 
     let content = w.toString();
+    const preamble: string[] = [];
+    if (this.shims.has("idiv")) preamble.push(LUA_IDIV);
+    if (this.shims.has("mod")) preamble.push(LUA_MOD);
     if (content.includes("esc_ask(") && !content.includes("function esc_ask")) {
-      content =
-        [
-          "-- esc shim: ask via stdin (MATRIX-CORE §6).",
-          "function esc_ask(prompt)",
-          "  io.write(prompt)",
-          '  return io.read() or ""',
-          "end",
-          "",
-        ].join("\n") + content;
+      preamble.push(LUA_ASK);
     }
+    if (preamble.length > 0) content = `${preamble.join("\n\n")}\n\n${content}`;
     return [{ path: `${options?.baseName ?? "main"}.${this.extension}`, content }];
   }
 }
+
+const LUA_ASK = [
+  "-- esc shim: ask via stdin (MATRIX-CORE §6).",
+  "function esc_ask(prompt)",
+  "  io.write(prompt)",
+  '  return io.read() or ""',
+  "end",
+].join("\n");
+
+const LUA_IDIV = [
+  "-- esc shim: truncating integer division (Lua // floors)",
+  "function esc_idiv(a, b)",
+  "  local q = a // b",
+  "  if q * b ~= a and (a < 0) ~= (b < 0) then q = q + 1 end",
+  "  return q",
+  "end",
+].join("\n");
+
+const LUA_MOD = [
+  "-- esc shim: dividend-sign remainder (Lua % keeps the divisor's sign)",
+  "function esc_mod(a, b)",
+  "  return a - esc_idiv(a, b) * b",
+  "end",
+].join("\n");
